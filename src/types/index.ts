@@ -188,6 +188,8 @@ export interface AppConfig {
   currency: 'ARS' | 'USD';
   locale: string;
   theme: 'light' | 'dark';
+  /** Auto-copied records the user deleted, so carry-forward does not bring them back ('table|month|key') */
+  carryForwardSkipped?: string[];
 }
 
 // ========== USER / AUTH ========== 

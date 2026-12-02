@@ -3,6 +3,7 @@ import { useTable } from '../hooks';
 import { Service } from '../types';
 import ServiceForm from '../components/ServiceForm';
 import ConfirmModal from '../components/ConfirmModal';
+import DataService from '../services/DataService';
 import { getCurrentDate } from '../utils/helpers';
 import './admin.css';
 
@@ -12,7 +13,7 @@ interface ServicesPageProps {
 }
 
 export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
-  const { items, addItem, updateItem, deleteItem } = useTable<Service>('services');
+  const { items, addItem, updateItem, deleteItem, refresh } = useTable<Service>('services');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<Service | undefined>();
@@ -81,7 +82,11 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
   const confirmDelete = async () => {
     if (!serviceToDelete) return;
     try {
-      await deleteItem(serviceToDelete.id);
+      const removed = await deleteItem(serviceToDelete.id);
+      // Not found in storage: the grid was out of date, reload it from storage
+      if (!removed) await refresh();
+      // Keep it deleted: carry-forward must not copy it back from an earlier month
+      await DataService.skipCarryForward('services', serviceToDelete.month, serviceToDelete.description);
       closeDeleteDialog();
       onRefresh();
     } catch (error) {
