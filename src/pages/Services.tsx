@@ -6,7 +6,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import DataService from '../services/DataService';
 import MoneyInput from '../components/MoneyInput';
 import { useDialog } from '../components/DialogProvider';
-import { getCurrentDate } from '../utils/helpers';
+import { getCurrentDate, normalizeUrl } from '../utils/helpers';
 import './admin.css';
 
 interface ServicesPageProps {
@@ -23,7 +23,10 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const { alert } = useDialog();
   
-  const currentMonth = items.filter((svc) => svc.month === month);
+  // Rows are ordered by due day (earliest first), then by name
+  const currentMonth = items
+    .filter((svc) => svc.month === month)
+    .sort((a, b) => a.dueDay - b.dueDay || a.description.localeCompare(b.description, undefined, { sensitivity: 'base' }));
   const totalAmount = currentMonth.reduce((sum, svc) => sum + svc.amountPesos, 0);
 
   const normalizeName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -39,6 +42,28 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
       return false;
     }
     await DataService.renameService(service.description, trimmed);
+    await refresh();
+    onRefresh();
+    return true;
+  };
+
+  const handleEditIdentification = async (service: Service, value: string) => {
+    const next = value.trim().slice(0, 30);
+    if (next === (service.identification ?? '')) return;
+    await DataService.updateServiceDetails(service.description, { identification: next || undefined });
+    await refresh();
+    onRefresh();
+  };
+
+  // Returns false when the address is not valid
+  const handleEditLink = async (service: Service, value: string): Promise<boolean> => {
+    const url = normalizeUrl(value);
+    if (url === null) {
+      await alert('Enter a valid web address (http or https), for example edesa.com.ar', 'Invalid link');
+      return false;
+    }
+    if (url === (service.paymentUrl ?? '')) return true;
+    await DataService.updateServiceDetails(service.description, { paymentUrl: url || undefined });
     await refresh();
     onRefresh();
     return true;
@@ -188,8 +213,10 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
               <thead>
                 <tr>
                   <th>Service</th>
+                  <th>ID</th>
                   <th>Due Day</th>
                   <th>Amount (ARS)</th>
+                  <th>Link</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -224,23 +251,36 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                           }
                         }}
                       />
-                      {svc.paymentUrl && (
-                        <>
-                          {' '}
-                          <a
-                            href={svc.paymentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Open payment link"
-                            style={{ marginLeft: '4px' }}
-                          >
-                            🔗
-                          </a>
-                        </>
-                      )}
                     </td>
                     <td>
                       <input
+                        key={`${svc.id}-id-${svc.identification ?? ''}`}
+                        type="text"
+                        maxLength={30}
+                        defaultValue={svc.identification ?? ''}
+                        placeholder="Account / ID"
+                        title="Account or customer number (applies to all months)"
+                        style={{
+                          width: '30ch',
+                          maxWidth: '100%',
+                          padding: '4px',
+                          border: '1px solid #ccc',
+                          borderRadius: '4px',
+                        }}
+                        onFocus={(e) => e.target.select()}
+                        onBlur={(e) => handleEditIdentification(svc, e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                          if (e.key === 'Escape') {
+                            e.currentTarget.value = svc.identification ?? '';
+                            e.currentTarget.blur();
+                          }
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        key={`${svc.id}-day-${svc.dueDay}`}
                         type="number"
                         style={{
                           width: '50px',
@@ -248,8 +288,25 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                           border: '1px solid #ccc',
                           borderRadius: '4px',
                         }}
-                        value={svc.dueDay}
-                        onChange={(e) => handleEditDueDay(svc.id, parseInt(e.target.value))}
+                        defaultValue={svc.dueDay}
+                        title="Due day (the row moves when you press Enter or leave the field)"
+                        onFocus={(e) => e.target.select()}
+                        onBlur={(e) => {
+                          const input = e.currentTarget;
+                          const day = Math.max(1, Math.min(31, parseInt(input.value, 10)));
+                          if (Number.isNaN(day) || day === svc.dueDay) {
+                            input.value = String(svc.dueDay);
+                            return;
+                          }
+                          handleEditDueDay(svc.id, day);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                          if (e.key === 'Escape') {
+                            e.currentTarget.value = String(svc.dueDay);
+                            e.currentTarget.blur();
+                          }
+                        }}
                         min="1"
                         max="31"
                       />
@@ -265,6 +322,49 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                           borderRadius: '4px',
                         }}
                       />
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                        <input
+                          key={`${svc.id}-url-${svc.paymentUrl ?? ''}`}
+                          type="text"
+                          inputMode="url"
+                          defaultValue={svc.paymentUrl ?? ''}
+                          placeholder="Payment page"
+                          title="Web address of the payment page (applies to all months)"
+                          style={{
+                            width: '170px',
+                            padding: '4px',
+                            border: '1px solid #ccc',
+                            borderRadius: '4px',
+                          }}
+                          onFocus={(e) => e.target.select()}
+                          onBlur={async (e) => {
+                            const input = e.currentTarget;
+                            const ok = await handleEditLink(svc, input.value);
+                            if (!ok) input.value = svc.paymentUrl ?? '';
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') {
+                              e.currentTarget.value = svc.paymentUrl ?? '';
+                              e.currentTarget.blur();
+                            }
+                          }}
+                        />
+                        {svc.paymentUrl && /^https?:\/\//i.test(svc.paymentUrl) && (
+                          <a
+                            href={svc.paymentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="button button-small"
+                            title="Open the payment page in a new tab"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            🔗
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <label style={{ cursor: 'pointer' }}>

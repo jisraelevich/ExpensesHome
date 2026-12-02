@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Service } from '../types';
-import { generateId, getCurrentDate } from '../utils/helpers';
+import { generateId, getCurrentDate, normalizeUrl } from '../utils/helpers';
 import MoneyInput from './MoneyInput';
 import './forms.css';
 
@@ -13,6 +13,7 @@ interface ServiceFormProps {
 
 export default function ServiceForm({ month, onSave, onCancel, initialData }: ServiceFormProps) {
   const [loading, setLoading] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [formData, setFormData] = useState<Partial<Service>>(
     initialData || {
       type: 'electricity',
@@ -43,6 +44,12 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const paymentUrl = normalizeUrl(formData.paymentUrl || '');
+    if (paymentUrl === null) {
+      setLinkError('Enter a valid web address (http or https), for example edesa.com.ar');
+      return;
+    }
+    setLinkError(null);
     setLoading(true);
 
     try {
@@ -58,7 +65,8 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
         isPaid: formData.isPaid || false,
         paidDate: formData.paidDate,
         month: formData.month || month,
-        paymentUrl: formData.paymentUrl,
+        paymentUrl: paymentUrl || undefined,
+        identification: (formData.identification || '').trim().slice(0, 30) || undefined,
         createdAt: initialData?.createdAt || now,
         updatedAt: now,
       };
@@ -100,6 +108,31 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
             <option value="taxes">Taxes</option>
             <option value="other">Other</option>
           </select>
+        </div>
+
+        <div className="form-group">
+          <label>ID (account / customer number)</label>
+          <input
+            type="text"
+            className="input-field"
+            maxLength={30}
+            value={formData.identification || ''}
+            onChange={(e) => setFormData({ ...formData, identification: e.target.value })}
+            placeholder="Optional"
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Payment page link</label>
+          <input
+            type="text"
+            inputMode="url"
+            className="input-field"
+            value={formData.paymentUrl || ''}
+            onChange={(e) => setFormData({ ...formData, paymentUrl: e.target.value })}
+            placeholder="e.g., edesa.com.ar"
+          />
+          {linkError && <small style={{ color: '#c0392b' }}>{linkError}</small>}
         </div>
 
         <div className="form-group">
@@ -146,21 +179,6 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
               onChange={(e) => setFormData({ ...formData, paidDate: e.target.value })}
               onFocus={(e) => e.target.select()}
             />
-          </div>
-        )}
-
-        {formData.paymentUrl && (
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label>Payment Link</label>
-            <a
-              href={formData.paymentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="button button-secondary"
-              style={{ textDecoration: 'none', display: 'inline-block' }}
-            >
-              🔗 Pay Now
-            </a>
           </div>
         )}
       </div>

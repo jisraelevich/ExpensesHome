@@ -396,6 +396,28 @@ class DataService {
   }
 
   /**
+   * Set the account/ID and payment link of a service in every month (same name = same service).
+   * Returns how many monthly records were updated.
+   */
+  public static async updateServiceDetails(
+    description: string,
+    updates: Partial<Pick<Service, 'identification' | 'paymentUrl'>>
+  ): Promise<number> {
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = norm(description);
+    const data = await this.loadAllData();
+    const now = new Date().toISOString();
+    let count = 0;
+    data.services = data.services.map((s) => {
+      if (norm(s.description) !== key) return s;
+      count++;
+      return { ...s, ...updates, updatedAt: now };
+    });
+    if (count > 0) await this.saveAllData(data);
+    return count;
+  }
+
+  /**
    * Reset to default data
    */
   public static async resetToDefaults(): Promise<void> {

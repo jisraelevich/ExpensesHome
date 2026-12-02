@@ -251,6 +251,33 @@ export function isValidNumber(value: any): boolean {
 }
 
 /**
+ * Normalize a web address typed by the user.
+ * Returns '' for empty input, null when invalid (only http/https are accepted),
+ * otherwise the full URL ("edesa.com.ar" -> "https://edesa.com.ar/").
+ */
+export function normalizeUrl(input: string): string | null {
+  const value = input.trim();
+  if (!value) return '';
+  if (/\s/.test(value)) return null;
+
+  let candidate = value;
+  if (!/^https?:\/\//i.test(candidate)) {
+    // Any other scheme (javascript:, data:, ftp:...) is rejected; "host:8080" is a port, not a scheme
+    if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(candidate)) return null;
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (!url.hostname || (!url.hostname.includes('.') && url.hostname !== 'localhost')) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Format number with thousands separator for display (e.g., 1000.50 → "1,000.50")
  */
 export function formatMoneyInput(value: number | string): string {

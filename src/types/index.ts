@@ -92,6 +92,7 @@ export interface Service {
   paidDate?: string; // 'YYYY-MM-DD' - Auto-set to today when marked paid, can be modified
   month: string; // 'YYYY-MM'
   paymentUrl?: string; // URL where to pay (copied from ServiceBase)
+  identification?: string; // Account / customer number (max 30 chars), shared by all months of the service
   createdAt: string;
   updatedAt: string;
 }
