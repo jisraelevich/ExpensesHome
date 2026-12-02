@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CreditCard, CreditCardMonthly } from '../types';
-import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput } from '../utils/helpers';
+import { generateId, getCurrentDate } from '../utils/helpers';
+import MoneyInput from './MoneyInput';
 import './forms.css';
 
 interface CreditCardMonthlyFormProps {
@@ -73,15 +74,11 @@ export default function CreditCardMonthlyForm({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
         <div>
           <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>Amount (ARS) *</label>
-          <input
-            type="text"
-            inputMode="decimal"
+          <MoneyInput
             className="money-input"
-            value={formatMoneyInput(formData.amountPesos || 0)}
-            onChange={(e) => setFormData({ ...formData, amountPesos: parseMoneyInput(e.target.value) })}
-            onFocus={(e) => e.target.select()}
+            value={formData.amountPesos || 0}
+            onValueChange={(amountPesos) => setFormData({ ...formData, amountPesos })}
             required
-            placeholder="0.00"
             style={{ 
               width: '100%',
               padding: '6px 8px',
@@ -93,15 +90,11 @@ export default function CreditCardMonthlyForm({
         </div>
         <div>
           <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>Amount (USD) *</label>
-          <input
-            type="text"
-            inputMode="decimal"
+          <MoneyInput
             className="money-input"
-            value={formatMoneyInput(formData.amountDollars || 0)}
-            onChange={(e) => setFormData({ ...formData, amountDollars: parseMoneyInput(e.target.value) })}
-            onFocus={(e) => e.target.select()}
+            value={formData.amountDollars || 0}
+            onValueChange={(amountDollars) => setFormData({ ...formData, amountDollars })}
             required
-            placeholder="0.00"
             style={{ 
               width: '100%',
               padding: '6px 8px',

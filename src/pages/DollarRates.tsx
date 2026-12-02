@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTable } from '../hooks';
 import { DollarRate } from '../types';
-import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput } from '../utils/helpers';
+import { generateId, getCurrentDate } from '../utils/helpers';
+import MoneyInput from '../components/MoneyInput';
 
 interface DollarRatesPageProps {
   month: string;
@@ -104,25 +105,19 @@ export default function DollarRatesPage({ month, onRefresh }: DollarRatesPagePro
             </div>
             <div className="form-group">
               <label>MEP Rate</label>
-              <input
-                type="text"
-                inputMode="decimal"
+              <MoneyInput
                 className="money-input"
-                value={formatMoneyInput(formData.mepValue)}
-                onChange={(e) => setFormData({ ...formData, mepValue: parseMoneyInput(e.target.value) })}
-                onFocus={(e) => e.target.select()}
+                value={formData.mepValue}
+                onValueChange={(mepValue) => setFormData({ ...formData, mepValue })}
                 required
               />
             </div>
             <div className="form-group">
               <label>Correction Value</label>
-              <input
-                type="text"
-                inputMode="decimal"
+              <MoneyInput
                 className="money-input"
-                value={formatMoneyInput(formData.correctionValue)}
-                onChange={(e) => setFormData({ ...formData, correctionValue: parseMoneyInput(e.target.value) })}
-                onFocus={(e) => e.target.select()}
+                value={formData.correctionValue}
+                onValueChange={(correctionValue) => setFormData({ ...formData, correctionValue })}
               />
             </div>
             <div className="form-group">

@@ -264,15 +264,38 @@ export function formatMoneyInput(value: number | string): string {
 }
 
 /**
- * Parse money input (remove thousands separator and convert to number)
- * Supports both dot (.) and comma (,) as decimal separators
+ * Parse typed or pasted money text into a number.
+ * Understands "1,234.56", "1.234,56", "$ 1 234,5", "1234.5", "-12,5".
+ * - When both "." and "," appear, the last one is the decimal separator.
+ * - A single separator used more than once ("1.234.567") is a thousands separator.
+ * - A single separator followed by exactly 3 digits after 1-3 non-zero integer digits
+ *   ("1.234", "1,234") is a thousands separator; otherwise it is the decimal separator.
  */
 export function parseMoneyInput(value: string): number {
   if (!value) return 0;
-  // Replace comma with dot for decimal separator (European format support)
-  let cleaned = value.replace(',', '.');
-  // Remove any remaining commas (thousands separators)
-  cleaned = cleaned.replace(/,/g, '');
-  const num = parseFloat(cleaned);
-  return isNaN(num) ? 0 : num;
+  let s = value.replace(/[^\d.,\-]/g, '');
+  const negative = s.startsWith('-');
+  s = s.replace(/-/g, '');
+
+  const lastDot = s.lastIndexOf('.');
+  const lastComma = s.lastIndexOf(',');
+  let decimalIdx = -1;
+
+  if (lastDot !== -1 && lastComma !== -1) {
+    decimalIdx = Math.max(lastDot, lastComma);
+  } else if (lastDot !== -1 || lastComma !== -1) {
+    const sep = lastDot !== -1 ? '.' : ',';
+    const idx = s.lastIndexOf(sep);
+    const count = s.split(sep).length - 1;
+    const intPart = s.slice(0, idx);
+    const fracPart = s.slice(idx + 1);
+    const isThousands = count > 1 || (fracPart.length === 3 && /^[1-9]\d{0,2}$/.test(intPart));
+    if (!isThousands) decimalIdx = idx;
+  }
+
+  const intDigits = (decimalIdx === -1 ? s : s.slice(0, decimalIdx)).replace(/\D/g, '');
+  const fracDigits = decimalIdx === -1 ? '' : s.slice(decimalIdx + 1).replace(/\D/g, '');
+  const num = parseFloat(`${intDigits || '0'}.${fracDigits || '0'}`);
+  if (isNaN(num)) return 0;
+  return negative ? -num : num;
 }

@@ -154,6 +154,16 @@ textarea {
 }
 
 /* ========== MONEY INPUT STYLES ========== */
+/* Right-aligned, fixed-width digits so amounts line up; text is only formatted when the field is left */
+.money-field {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-field::placeholder {
+  color: #bbb;
+}
+
 /* Hide spinner arrows from number inputs */
 .money-input::-webkit-outer-spin-button,
 .money-input::-webkit-inner-spin-button {

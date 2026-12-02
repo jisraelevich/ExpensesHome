@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Expense } from '../types';
-import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput } from '../utils/helpers';
+import { generateId, getCurrentDate } from '../utils/helpers';
+import MoneyInput from './MoneyInput';
 import './forms.css';
 
 interface ExpenseFormProps {
@@ -81,28 +82,20 @@ export default function ExpenseForm({ month, dollarRate, onSave, onCancel, initi
 
         <div className="form-group">
           <label>Amount (Pesos) *</label>
-          <input
-            type="text"
-            inputMode="decimal"
+          <MoneyInput
             className="input-field"
-            value={formatMoneyInput(formData.amountPesos || 0)}
-            onChange={(e) => handlePesosChange(parseMoneyInput(e.target.value))}
-            onFocus={(e) => e.target.select()}
-            placeholder="0.00"
+            value={formData.amountPesos || 0}
+            onValueChange={handlePesosChange}
             required
           />
         </div>
 
         <div className="form-group">
           <label>Amount (Dollars)</label>
-          <input
-            type="text"
-            inputMode="decimal"
+          <MoneyInput
             className="input-field"
-            value={formatMoneyInput(formData.amountDollars || 0)}
-            onChange={(e) => setFormData({ ...formData, amountDollars: parseMoneyInput(e.target.value) })}
-            onFocus={(e) => e.target.select()}
-            placeholder="0.00"
+            value={formData.amountDollars || 0}
+            onValueChange={(amountDollars) => setFormData({ ...formData, amountDollars })}
           />
           <small style={{ color: '#999' }}>Optional - Enter manually if there's a dollar expense</small>
         </div>

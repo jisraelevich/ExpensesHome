@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Service } from '../types';
-import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput } from '../utils/helpers';
+import { generateId, getCurrentDate } from '../utils/helpers';
+import MoneyInput from './MoneyInput';
 import './forms.css';
 
 interface ServiceFormProps {
@@ -91,14 +92,10 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
 
         <div className="form-group">
           <label>Amount (Pesos) *</label>
-          <input
-            type="text"
-            inputMode="decimal"
+          <MoneyInput
             className="input-field"
-            value={formatMoneyInput(formData.amountPesos || 0)}
-            onChange={(e) => setFormData({ ...formData, amountPesos: parseMoneyInput(e.target.value) })}
-            onFocus={(e) => e.target.select()}
-            placeholder="0.00"
+            value={formData.amountPesos || 0}
+            onValueChange={(amountPesos) => setFormData({ ...formData, amountPesos })}
             required
           />
         </div>
