@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Debt, DebtSubpayment } from '../types';
 import { generateId, getCurrentDate } from '../utils/helpers';
+import { useDialog } from './DialogProvider';
 import './forms.css';
 
 interface DebtBaseFormProps {
@@ -16,6 +17,7 @@ export default function DebtBaseForm({
   initialDebt,
   initialSubpayments = [],
 }: DebtBaseFormProps) {
+  const { alert } = useDialog();
   const [debtName, setDebtName] = useState(initialDebt?.name || '');
   const [subpayments, setSubpayments] = useState<DebtSubpayment[]>(initialSubpayments);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -30,13 +32,13 @@ export default function DebtBaseForm({
 
   const handleAddSubpayment = () => {
     if (!newSubpayment.description.trim()) {
-      alert('❌ Description is required');
+      alert('Description is required.', 'Missing data');
       return;
     }
 
     // Verify we don't have duplicate descriptions for the same debt
     if (subpayments.some((sp) => sp.description === newSubpayment.description.trim())) {
-      alert('⚠️ A line item with this description already exists');
+      alert('A line item with this description already exists.', 'Duplicate');
       return;
     }
 
@@ -84,7 +86,7 @@ export default function DebtBaseForm({
     if (editingIndex === null) return;
 
     if (!editingData.description?.trim()) {
-      alert('❌ Description is required');
+      alert('Description is required.', 'Missing data');
       return;
     }
 
@@ -111,19 +113,19 @@ export default function DebtBaseForm({
   const handleSave = () => {
     // Validate debt name
     if (!debtName.trim()) {
-      alert('❌ Debt name is required');
+      alert('Debt name is required.', 'Missing data');
       return;
     }
 
     // Validate at least one line item
     if (subpayments.length === 0) {
-      alert('❌ Add at least one line item before saving');
+      alert('Add at least one line item before saving.', 'Missing data');
       return;
     }
 
     // Validate all subpayments have amounts
     if (subpayments.some((sp) => sp.amountARS === 0 && sp.amountUSD === 0)) {
-      alert('⚠️ All line items must have at least one amount (ARS or USD)');
+      alert('All line items must have at least one amount (ARS or USD).', 'Missing data');
       return;
     }
 

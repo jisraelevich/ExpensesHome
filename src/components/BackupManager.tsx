@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import DataService from '../services/DataService';
+import { useDialog } from './DialogProvider';
 import '../components/forms.css';
 
 interface BackupManagerProps {
@@ -7,6 +8,7 @@ interface BackupManagerProps {
 }
 
 export default function BackupManager({ onClose }: BackupManagerProps) {
+  const { confirm } = useDialog();
   const [backups, setBackups] = useState<Array<{ timestamp: string; size: number; key: string }>>([]);
   const [showBackups, setShowBackups] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -34,7 +36,11 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!window.confirm('⚠️ Import this file? Current data will be replaced (a safety copy is kept in the backups list).')) {
+    if (!(await confirm({
+      title: 'Import file',
+      message: 'Import this file? Current data will be replaced (a safety copy is kept in the backups list).',
+      confirmLabel: 'Accept',
+    }))) {
       e.target.value = '';
       return;
     }
@@ -69,7 +75,10 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
   };
 
   const handleRestoreBackup = async (backupKey: string) => {
-    if (!window.confirm('⚠️ Restore this backup? Current data will be replaced.')) {
+    if (!(await confirm({
+      title: 'Restore backup',
+      message: 'Restore this backup? Current data will be replaced.',
+    }))) {
       return;
     }
 
@@ -88,8 +97,12 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
     setIsLoading(false);
   };
 
-  const handleDeleteBackup = (backupKey: string) => {
-    if (!window.confirm('🗑️ Delete this backup permanently?')) {
+  const handleDeleteBackup = async (backupKey: string) => {
+    if (!(await confirm({
+      title: 'Delete backup',
+      message: 'Delete this backup permanently?',
+      danger: true,
+    }))) {
       return;
     }
     try {

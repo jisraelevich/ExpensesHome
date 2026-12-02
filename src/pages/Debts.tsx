@@ -4,6 +4,7 @@ import { Debt, DebtMonthly, DebtSubpayment, DebtMonthlySubpayment } from '../typ
 import Modal from '../components/Modal';
 import { getCurrentDate } from '../utils/helpers';
 import DataService from '../services/DataService';
+import { useDialog } from '../components/DialogProvider';
 
 interface DebtsPageProps {
   month: string;
@@ -11,6 +12,7 @@ interface DebtsPageProps {
 }
 
 export default function DebtsPage({ month, onRefresh }: DebtsPageProps) {
+  const { alert } = useDialog();
   const { items: debts } = useTable<Debt>('debts');
   const { items: debtsMonthly, updateItem: updateMonthly, addItem: addMonthly } = useTable<DebtMonthly>('debtsMonthly');
   const { items: subpayments } = useTable<DebtSubpayment>('debtSubpayments');
@@ -123,7 +125,7 @@ export default function DebtsPage({ month, onRefresh }: DebtsPageProps) {
         setShowCopyPreview(false);
       }, 1500);
     }).catch(() => {
-      alert('❌ Failed to copy to clipboard');
+      alert('Failed to copy to clipboard.', 'Error');
     });
   };
 

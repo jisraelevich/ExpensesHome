@@ -7,6 +7,7 @@ import DebtBaseForm from '../components/DebtBaseForm';
 import ServiceBaseForm from '../components/ServiceBaseForm';
 import Modal from '../components/Modal';
 import LoginForm from '../components/LoginForm';
+import { useDialog } from '../components/DialogProvider';
 import DataService from '../services/DataService';
 import './admin.css';
 
@@ -16,6 +17,7 @@ export default function AdminPage() {
   const { items: debts, addItem: addDebt, updateItem: updateDebt } = useTable<Debt>('debts');
   const { items: serviceBases, addItem: addServiceBase, updateItem: updateServiceBase } = useTable<ServiceBase>('serviceBases');
   const { user } = useAuth();
+  const { confirm, alert } = useDialog();
   const [showCardForm, setShowCardForm] = useState(false);
   const [editingCard, setEditingCard] = useState<CreditCard | undefined>();
   const [showInvestmentForm, setShowInvestmentForm] = useState(false);
@@ -95,7 +97,11 @@ export default function AdminPage() {
   };
 
   const handleDeleteCard = async (card: CreditCard) => {
-    if (!window.confirm(`🗑️ Are you sure you want to permanently delete "${card.bankName}"? This cannot be undone.`)) {
+    if (!(await confirm({
+      title: 'Delete credit card',
+      message: `Permanently delete "${card.bankName}"? This cannot be undone.`,
+      danger: true,
+    }))) {
       return;
     }
     try {
@@ -106,12 +112,16 @@ export default function AdminPage() {
       window.location.reload();
     } catch (error) {
       console.error('Error deleting card:', error);
-      alert('❌ Failed to delete card');
+      alert('Failed to delete the card.', 'Error');
     }
   };
 
   const handleDeleteInvestment = async (investment: Investment) => {
-    if (!window.confirm(`🗑️ Are you sure you want to permanently delete "${investment.name}"? This cannot be undone.`)) {
+    if (!(await confirm({
+      title: 'Delete investment',
+      message: `Permanently delete "${investment.name}"? This cannot be undone.`,
+      danger: true,
+    }))) {
       return;
     }
     try {
@@ -122,7 +132,7 @@ export default function AdminPage() {
       window.location.reload();
     } catch (error) {
       console.error('Error deleting investment:', error);
-      alert('❌ Failed to delete investment');
+      alert('Failed to delete the investment.', 'Error');
     }
   };
 
@@ -174,7 +184,7 @@ export default function AdminPage() {
       console.log('✅ handleSaveDebt COMPLETE');
     } catch (error) {
       console.error('❌ Error saving debt:', error);
-      alert('❌ Failed to save debt: ' + (error instanceof Error ? error.message : String(error)));
+      alert(error instanceof Error ? error.message : String(error), 'Failed to save debt');
     }
   };
 
@@ -187,7 +197,11 @@ export default function AdminPage() {
   };
 
   const handleDeleteDebt = async (debt: Debt) => {
-    if (!window.confirm(`🗑️ Are you sure you want to permanently delete "${debt.name}"? This cannot be undone.`)) {
+    if (!(await confirm({
+      title: 'Delete debt',
+      message: `Permanently delete "${debt.name}"? This cannot be undone.`,
+      danger: true,
+    }))) {
       return;
     }
     try {
@@ -199,7 +213,7 @@ export default function AdminPage() {
       window.location.reload();
     } catch (error) {
       console.error('Error deleting debt:', error);
-      alert('❌ Failed to delete debt');
+      alert('Failed to delete the debt.', 'Error');
     }
   };
 
@@ -236,7 +250,11 @@ export default function AdminPage() {
   };
 
   const handleDeleteServiceBase = async (service: ServiceBase) => {
-    if (!window.confirm(`🗑️ Are you sure you want to permanently delete "${service.description}"? This cannot be undone.`)) {
+    if (!(await confirm({
+      title: 'Delete service',
+      message: `Permanently delete "${service.description}" and all its monthly entries? This cannot be undone.`,
+      danger: true,
+    }))) {
       return;
     }
     try {
@@ -247,7 +265,7 @@ export default function AdminPage() {
       window.location.reload();
     } catch (error) {
       console.error('Error deleting service:', error);
-      alert('❌ Failed to delete service');
+      alert('Failed to delete the service.', 'Error');
     }
   };
 

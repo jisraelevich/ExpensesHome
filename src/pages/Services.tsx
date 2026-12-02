@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTable } from '../hooks';
 import { Service } from '../types';
 import ServiceForm from '../components/ServiceForm';
+import ConfirmModal from '../components/ConfirmModal';
 import { getCurrentDate } from '../utils/helpers';
 import './admin.css';
 
@@ -15,6 +16,8 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<Service | undefined>();
+  const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   
   const currentMonth = items.filter((svc) => svc.month === month);
   const totalAmount = currentMonth.reduce((sum, svc) => sum + svc.amountPesos, 0);
@@ -70,20 +73,44 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
     }
   };
 
-  const handleDelete = async (service: Service) => {
-    const label = `${service.description} (${month})`;
-    if (!window.confirm(`🗑️ Delete "${label}"? This cannot be undone.`)) return;
+  const closeDeleteDialog = () => {
+    setServiceToDelete(null);
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!serviceToDelete) return;
     try {
-      await deleteItem(service.id);
+      await deleteItem(serviceToDelete.id);
+      closeDeleteDialog();
       onRefresh();
     } catch (error) {
       console.error('Error deleting service:', error);
-      alert('❌ Failed to delete service');
+      setDeleteError('Could not delete the service. Please try again.');
     }
   };
 
   return (
     <div className="page">
+      <ConfirmModal
+        isOpen={serviceToDelete !== null}
+        title="Delete service"
+        message={
+          <>
+            <p style={{ margin: '0 0 8px 0' }}>
+              Delete <strong>{serviceToDelete?.description}</strong> for {month}?
+            </p>
+            <p style={{ margin: 0, color: '#888', fontSize: '12px' }}>This cannot be undone.</p>
+            {deleteError && <p style={{ margin: '8px 0 0 0', color: '#c0392b', fontSize: '12px' }}>{deleteError}</p>}
+          </>
+        }
+        confirmLabel="Accept"
+        cancelLabel="Cancel"
+        danger
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteDialog}
+      />
+
       <div className="page-header">
         <h2>🧾 Services & Bills</h2>
         <button 
@@ -217,7 +244,7 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                       <button
                         className="button button-small"
                         title="Delete this service"
-                        onClick={() => handleDelete(svc)}
+                        onClick={() => setServiceToDelete(svc)}
                       >
                         🗑️
                       </button>
