@@ -11,7 +11,7 @@ interface ServicesPageProps {
 }
 
 export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
-  const { items, addItem, updateItem } = useTable<Service>('services');
+  const { items, addItem, updateItem, deleteItem } = useTable<Service>('services');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<Service | undefined>();
@@ -67,6 +67,18 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
     if (service) {
       await updateItem(serviceId, { paidDate: newPaidDate });
       onRefresh();
+    }
+  };
+
+  const handleDelete = async (service: Service) => {
+    const label = `${service.description} (${month})`;
+    if (!window.confirm(`🗑️ Delete "${label}"? This cannot be undone.`)) return;
+    try {
+      await deleteItem(service.id);
+      onRefresh();
+    } catch (error) {
+      console.error('Error deleting service:', error);
+      alert('❌ Failed to delete service');
     }
   };
 
@@ -201,6 +213,13 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                         }}
                       >
                         ✏️ Edit
+                      </button>{' '}
+                      <button
+                        className="button button-small"
+                        title="Delete this service"
+                        onClick={() => handleDelete(svc)}
+                      >
+                        🗑️
                       </button>
                     </td>
                   </tr>
