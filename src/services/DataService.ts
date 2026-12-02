@@ -802,33 +802,18 @@ class DataService {
   }
 
   /**
-   * Create on-demand backup (limited to one per day, same as auto-backup)
+   * Create an on-demand backup. Unlike the automatic daily backup this always takes a fresh snapshot
+   * (key ends with "_manual"), and the daily cleanup never merges or removes it.
    */
   public static async createManualBackup(): Promise<string> {
     try {
-      // Check if backup already created today
-      if (!this.shouldCreateAutoBackup()) {
-        const existingBackups = this.getBackupsList();
-        const todayBackup = existingBackups.find(b => b.timestamp.startsWith(this.getTodayDate()));
-        if (todayBackup) {
-          console.log(`⏭️ Backup already created today (${this.getTodayDate()}) - SKIPPING`);
-          return todayBackup.key;
-        }
-      }
-
       const data = await this.loadAllData();
-      // Use timestamp with milliseconds + random suffix to ensure uniqueness
-      const now = new Date();
-      const isoString = now.toISOString();
-      const randomSuffix = Math.random().toString(36).substring(2, 6);
-      const backupKey = `${STORAGE_KEY_PREFIX}backup_${isoString}_${randomSuffix}`;
-      
+      const isoString = new Date().toISOString();
+      const backupKey = `${STORAGE_KEY_PREFIX}backup_${isoString}_manual`;
+
       localStorage.setItem(backupKey, JSON.stringify(data));
-      localStorage.setItem(`${STORAGE_KEY_PREFIX}last_backup_date`, this.getTodayDate());
-      
-      // Keep last 100 backups and remove duplicates from the same day
       this.cleanOldBackups(100);
-      
+
       console.log(`💾 Manual backup created: ${isoString}`);
       return backupKey;
     } catch (error) {
@@ -855,6 +840,8 @@ class DataService {
     // Group backups by date
     const backupsByDate: { [date: string]: string[] } = {};
     allKeys.forEach((key) => {
+      // Manual backups are always kept (only the automatic daily ones are de-duplicated)
+      if (key.endsWith('_manual')) return;
       // Extract date from key: "expenses_2026_backup_2026-10-01T19:22:24.123Z_xyz"
       const dateMatch = key.match(/backup_(\d{4}-\d{2}-\d{2})/);
       if (dateMatch) {

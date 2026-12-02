@@ -492,17 +492,18 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
           </div>
 
           {/* List */}
-          <div className="card">
-            <table className="table">
+          <div className="card" style={{ overflowX: 'auto' }}>
+            <table className="table" style={{ tableLayout: 'fixed', width: '950px', minWidth: '950px' }}>
               <thead>
                 <tr>
-                  <th>Description</th>
-                  <th>Amount (ARS)</th>
-                  <th>Amount (USD)</th>
-                  <th>Category</th>
-                  <th>Status</th>
-                  <th>From CC</th>
-                  <th>Actions</th>
+                  <th style={{ width: '220px', padding: '8px 4px' }}>Description</th>
+                  <th style={{ width: '110px', padding: '8px 4px' }}>Amount (ARS)</th>
+                  <th style={{ width: '110px', padding: '8px 4px' }}>Amount (USD)</th>
+                  <th style={{ width: '90px', padding: '8px 4px' }}>Category</th>
+                  <th style={{ width: '110px', padding: '8px 4px' }}>Status</th>
+                  <th style={{ width: '60px', padding: '8px 4px' }}>From CC</th>
+                  <th style={{ width: '60px', padding: '8px 4px' }}>Actions</th>
+                  <th style={{ width: '190px', padding: '8px 4px' }}>Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -514,7 +515,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                     <React.Fragment key={category}>
                       {/* Category Header */}
                       <tr style={{ backgroundColor: isRuleCategory ? '#fffacd' : '#f9f9f9', fontWeight: 'bold' }}>
-                        <td colSpan={7} style={{ paddingTop: '12px', paddingBottom: '6px' }}>
+                        <td colSpan={8} style={{ paddingTop: '12px', paddingBottom: '6px' }}>
                           {category === 'Credit Card' && '💳 Credit Cards'}
                           {category === 'Debts' && '💰 Debts'}
                           {category !== 'Credit Card' && category !== 'Debts' && `📁 ${category}`}
@@ -527,7 +528,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                           <tr style={{ backgroundColor: exp.isFromRule ? '#f5f5f5' : 'transparent' }}>
                             {exp.isFromRule ? (
                               <>
-                                <td style={{ fontSize: '12px', fontWeight: '500', padding: '4px 2px' }}>
+                                <td style={{ fontSize: '12px', fontWeight: '500', padding: '4px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={exp.description}>
                                   {exp.description || '-'}
                                 </td>
                                 <td style={{ fontSize: '12px', fontFamily: 'monospace', textAlign: 'right', padding: '4px 2px' }}>
@@ -536,7 +537,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                 <td style={{ fontSize: '12px', fontFamily: 'monospace', textAlign: 'right', padding: '4px 2px' }}>
                                   ${exp.amountDollars.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                                 </td>
-                                <td style={{ fontSize: '12px', color: '#666', padding: '4px 2px' }}>
+                                <td style={{ fontSize: '12px', color: '#666', padding: '4px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={exp.category}>
                                   {exp.category || '-'}
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
@@ -550,14 +551,16 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   {exp.fromCreditCard ? '✓' : '-'}
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <button className="button button-small" title="Delete this expense" onClick={() => setExpenseToDelete(exp)}>🗑️</button>
+                                  <span title="Auto-synced from credit cards / debts" style={{ fontSize: '11px', color: '#999' }}>🔒</span>
+                                </td>
+                                <td style={{ fontSize: '11px', color: '#666', padding: '4px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={exp.notes ?? ''}>
+                                  {exp.notes || ''}
                                 </td>
                               </>
                             ) : (
                               <>
                                 <td style={{ padding: '4px 2px' }}>
                                   <input key={`${exp.id}-desc-${exp.description}`} type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Description" title="Name (applies to all months)" defaultValue={exp.description} onFocus={(e) => e.target.select()} onBlur={async (e) => { const input = e.currentTarget; const renamed = await handleRename(exp, input.value); if (!renamed) input.value = exp.description; }} onKeyDown={commitKeys(exp.description)} />
-                                  <input key={`${exp.id}-notes-${exp.notes ?? ''}`} type="text" style={{ width: '100%', marginTop: '2px', padding: '2px 3px', minHeight: '20px', fontSize: '11px', lineHeight: '1', color: '#666', border: '1px solid #e0e0e0', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Notes" defaultValue={exp.notes ?? ''} onFocus={(e) => e.target.select()} onBlur={(e) => handleEditNotes(exp.id, e.currentTarget.value)} onKeyDown={commitKeys(exp.notes ?? '')} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
                                   <MoneyInput style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountPesos} onValueChange={(v) => handleEditAmountPesos(exp.id, v)} />
@@ -584,13 +587,16 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                 <td style={{ padding: '4px 2px' }}>
                                   <button className="button button-small" title="Delete this expense" onClick={() => setExpenseToDelete(exp)}>🗑️</button>
                                 </td>
+                                <td style={{ padding: '4px 2px' }}>
+                                  <input key={`${exp.id}-notes-${exp.notes ?? ''}`} type="text" maxLength={120} title={exp.notes ?? ''} style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '11px', lineHeight: '1', color: '#666', textOverflow: 'ellipsis', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Notes" defaultValue={exp.notes ?? ''} onFocus={(e) => e.target.select()} onBlur={(e) => handleEditNotes(exp.id, e.currentTarget.value)} onKeyDown={commitKeys(exp.notes ?? '')} />
+                                </td>
                               </>
                             )}
                           </tr>
                           {/* Show saved rate info for DONE expenses */}
                           {exp.status === 'done' && (exp as any).dollarRateSavedWhenDone && (
                             <tr style={{ backgroundColor: '#f0fdf4' }}>
-                              <td colSpan={7} style={{ padding: '4px 8px', fontSize: '11px', color: '#10b981', fontStyle: 'italic' }}>
+                              <td colSpan={8} style={{ padding: '4px 8px', fontSize: '11px', color: '#10b981', fontStyle: 'italic' }}>
                                 💾 <strong>Saved Rate:</strong> 1 USD = ${(exp as any).dollarRateSavedWhenDone.toLocaleString('en-US', { minimumFractionDigits: 2 })} ARS (Equivalent: ${(exp.amountPesos / (exp as any).dollarRateSavedWhenDone).toLocaleString('en-US', { minimumFractionDigits: 2 })} USD)
                               </td>
                             </tr>

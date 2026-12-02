@@ -115,20 +115,26 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
     }
   };
 
+  // Backup keys look like "2026-12-01T19:22:24.123Z_ab12" / "..._manual" / "..._preimport"
+  const parseBackup = (timestamp: string) => {
+    const match = timestamp.match(/^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)(?:_(.*))?$/);
+    const tag = match?.[2];
+    const kind = tag === 'manual' ? 'manual' : tag === 'preimport' ? 'before import' : 'automatic';
+    return { iso: match?.[1] ?? timestamp, kind };
+  };
+
   const formatDate = (timestamp: string) => {
-    try {
-      const date = new Date(timestamp);
-      return date.toLocaleString('es-AR', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-    } catch {
-      return timestamp;
-    }
+    const { iso } = parseBackup(timestamp);
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return timestamp;
+    return date.toLocaleString('es-AR', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   };
 
   const formatSize = (bytes: number) => {
@@ -243,7 +249,7 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
           }}
         >
           <h4 style={{ marginTop: 0 }}>
-            📋 Available Backups ({backups.length}/5)
+            📋 Available Backups ({backups.length})
           </h4>
           {backups.length === 0 ? (
             <p style={{ color: '#999', marginTop: 0 }}>No backups yet</p>
@@ -267,7 +273,7 @@ export default function BackupManager({ onClose }: BackupManagerProps) {
                       🕐 {formatDate(backup.timestamp)}
                     </div>
                     <div style={{ fontSize: '11px', color: '#666' }}>
-                      📦 {formatSize(backup.size)}
+                      📦 {formatSize(backup.size)} • {parseBackup(backup.timestamp).kind}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '5px' }}>
