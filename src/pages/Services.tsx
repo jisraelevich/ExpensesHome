@@ -4,6 +4,8 @@ import { Service } from '../types';
 import ServiceForm from '../components/ServiceForm';
 import ConfirmModal from '../components/ConfirmModal';
 import DataService from '../services/DataService';
+import MoneyInput from '../components/MoneyInput';
+import { useDialog } from '../components/DialogProvider';
 import { getCurrentDate } from '../utils/helpers';
 import './admin.css';
 
@@ -19,13 +21,36 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
   const [selectedService, setSelectedService] = useState<Service | undefined>();
   const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { alert } = useDialog();
   
   const currentMonth = items.filter((svc) => svc.month === month);
   const totalAmount = currentMonth.reduce((sum, svc) => sum + svc.amountPesos, 0);
 
+  const normalizeName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const nameExistsInMonth = (name: string, exceptId?: string) =>
+    currentMonth.some((s) => s.id !== exceptId && normalizeName(s.description) === normalizeName(name));
+
+  // Renames the service in every month; returns false when the change was rejected
+  const handleRename = async (service: Service, newName: string): Promise<boolean> => {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === service.description) return false;
+    if (nameExistsInMonth(trimmed, service.id)) {
+      await alert(`"${trimmed}" already exists in ${month}.`, 'Duplicate service');
+      return false;
+    }
+    await DataService.renameService(service.description, trimmed);
+    await refresh();
+    onRefresh();
+    return true;
+  };
+
   const handleSave = async (service: Service) => {
     try {
       const existing = items.find((svc) => svc.id === service.id);
+      if (!existing && nameExistsInMonth(service.description)) {
+        await alert(`"${service.description.trim()}" already exists in ${month}.`, 'Duplicate service');
+        return;
+      }
       if (existing) {
         await updateItem(service.id, service);
       } else {
@@ -173,7 +198,32 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                 {currentMonth.map((svc) => (
                   <tr key={svc.id}>
                     <td>
-                      {svc.description}
+                      <input
+                        key={`${svc.id}-${svc.description}`}
+                        type="text"
+                        defaultValue={svc.description}
+                        title="Edit the name (applies to all months)"
+                        style={{
+                          width: '100%',
+                          minWidth: '140px',
+                          padding: '4px',
+                          border: '1px solid #ccc',
+                          borderRadius: '4px',
+                        }}
+                        onFocus={(e) => e.target.select()}
+                        onBlur={async (e) => {
+                          const input = e.currentTarget;
+                          const renamed = await handleRename(svc, input.value);
+                          if (!renamed) input.value = svc.description;
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                          if (e.key === 'Escape') {
+                            e.currentTarget.value = svc.description;
+                            e.currentTarget.blur();
+                          }
+                        }}
+                      />
                       {svc.paymentUrl && (
                         <>
                           {' '}
@@ -205,7 +255,16 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                       />
                     </td>
                     <td>
-                      ${svc.amountPesos.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      <MoneyInput
+                        value={svc.amountPesos}
+                        onValueChange={(v) => handleEditAmount(svc.id, v)}
+                        style={{
+                          width: '130px',
+                          padding: '4px',
+                          border: '1px solid #ccc',
+                          borderRadius: '4px',
+                        }}
+                      />
                     </td>
                     <td>
                       <label style={{ cursor: 'pointer' }}>
@@ -237,15 +296,6 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                       )}
                     </td>
                     <td>
-                      <button
-                        className="button button-small"
-                        onClick={() => {
-                          setSelectedService(svc);
-                          setShowForm(true);
-                        }}
-                      >
-                        ✏️ Edit
-                      </button>{' '}
                       <button
                         className="button button-small"
                         title="Delete this service"

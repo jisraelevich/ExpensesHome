@@ -361,6 +361,41 @@ class DataService {
   }
 
   /**
+   * Rename a service in every month (the name is what identifies a service across months).
+   * Also moves "deleted" markers so a renamed service is not copied back under the new name.
+   * Returns how many monthly records were renamed.
+   */
+  public static async renameService(oldDescription: string, newDescription: string): Promise<number> {
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+    const oldKey = norm(oldDescription);
+    const newKey = norm(newDescription);
+    const trimmed = newDescription.trim();
+    if (!trimmed) return 0;
+
+    const data = await this.loadAllData();
+    const now = new Date().toISOString();
+    let count = 0;
+    data.services = data.services.map((s) => {
+      if (norm(s.description) !== oldKey) return s;
+      count++;
+      return { ...s, description: trimmed, updatedAt: now };
+    });
+
+    if (data.config.carryForwardSkipped?.length) {
+      data.config = {
+        ...data.config,
+        carryForwardSkipped: data.config.carryForwardSkipped.map((entry) => {
+          const [table, month, key] = entry.split('|');
+          return table === 'services' && key === oldKey ? `${table}|${month}|${newKey}` : entry;
+        }),
+      };
+    }
+
+    if (count > 0) await this.saveAllData(data);
+    return count;
+  }
+
+  /**
    * Reset to default data
    */
   public static async resetToDefaults(): Promise<void> {

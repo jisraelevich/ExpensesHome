@@ -51,7 +51,7 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
         id: initialData?.id || generateId(),
         serviceBaseId: initialData?.serviceBaseId,
         type: (formData.type as any) || 'electricity',
-        description: formData.description || '',
+        description: (formData.description || '').trim(),
         dueDay: formData.dueDay || 15,
         dueDate: formData.dueDate || `${month}-15`,
         amountPesos: formData.amountPesos || 0,
@@ -73,8 +73,33 @@ export default function ServiceForm({ month, onSave, onCancel, initialData }: Se
     <form onSubmit={handleSubmit} className="form-container">
       <div className="form-grid">
         <div className="form-group">
-          <label>Service: {formData.description}</label>
-          <p style={{ margin: '0', fontSize: '12px', color: '#666' }}>{formData.type}</p>
+          <label>Service name *</label>
+          <input
+            type="text"
+            className="input-field"
+            value={formData.description || ''}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            onFocus={(e) => e.target.select()}
+            placeholder="e.g., EDESA, CLARO, AFIP"
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Type *</label>
+          <select
+            className="input-field"
+            value={formData.type || 'electricity'}
+            onChange={(e) => setFormData({ ...formData, type: e.target.value as Service['type'] })}
+          >
+            <option value="electricity">Electricity</option>
+            <option value="gas">Gas</option>
+            <option value="water">Water</option>
+            <option value="phone">Phone</option>
+            <option value="internet">Internet</option>
+            <option value="taxes">Taxes</option>
+            <option value="other">Other</option>
+          </select>
         </div>
 
         <div className="form-group">
