@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAppData, useCurrentMonth, useAuth } from './hooks';
 import { getPreviousMonth, getNextMonth } from './utils/helpers';
 import { REMOTE_UPDATED_EVENT } from './services/RemoteSync';
+import DataService from './services/DataService';
 import { AuthService } from './services/AuthService';
 import { IS_DEV } from './services/env';
 import './styles/global.css';
@@ -42,6 +43,22 @@ function App() {
       setSelectedMonth(currentMonth);
     }
   }, [currentMonth]);
+
+  // Services, expenses and credit cards: copy the latest values into the selected month (current or future)
+  useEffect(() => {
+    if (loading || !selectedMonth) return;
+    let cancelled = false;
+    DataService.carryForward(selectedMonth)
+      .then(async (changed) => {
+        if (!changed || cancelled) return;
+        await refreshData();
+        setSyncTick((tick) => tick + 1);
+      })
+      .catch((err) => console.error('Carry-forward failed:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMonth, loading, syncTick]);
 
   if (loading) {
     return (

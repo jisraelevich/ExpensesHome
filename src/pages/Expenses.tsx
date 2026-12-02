@@ -110,45 +110,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
         }
       }
       
-      // Auto-copy expenses from previous month if they don't exist
-      const [year, monthNum] = month.split('-').map(Number);
-      let prevYear = year;
-      let prevMonthNum = monthNum - 1;
-      if (prevMonthNum === 0) {
-        prevMonthNum = 12;
-        prevYear = year - 1;
-      }
-      const prevMonth = `${prevYear}-${String(prevMonthNum).padStart(2, '0')}`;
-      
-      const prevMonthExpenses = items.filter(exp => exp.month === prevMonth && !exp.isFromRule && exp.status !== 'done');
-      
-      for (const prevExp of prevMonthExpenses) {
-        const existingInCurrentMonth = items.find(
-          exp => exp.month === month && 
-                  exp.description === prevExp.description && 
-                  !exp.isFromRule
-        );
-        
-        if (!existingInCurrentMonth) {
-          const newId = `copy-${prevExp.id}-${month}`;
-          if (items.some((exp) => exp.id === newId)) continue;
-          const newExpense: Expense = {
-            id: newId,
-            description: prevExp.description,
-            amountPesos: prevExp.amountPesos,
-            amountDollars: prevExp.amountDollars,
-            category: prevExp.category,
-            status: 'later',
-            fromCreditCard: false,
-            month,
-            isFromRule: false,
-            notes: prevExp.notes ? `${prevExp.notes} (copied from ${prevMonth})` : `Copied from ${prevMonth}`,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-          await addItem(newExpense);
-        }
-      }
+      // Copying manual expenses from earlier months is done by DataService.carryForward (see App.tsx)
     };
     
     syncToExpenses();
