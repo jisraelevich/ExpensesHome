@@ -257,6 +257,26 @@ export default function AdminPage() {
         <h2>⚙️ Settings & Admin</h2>
       </div>
 
+      {/* TEMPORARY: one-time copy to December (remove after use) */}
+      <div className="card">
+        <button
+          className="button button-primary"
+          onClick={async () => {
+            if (!window.confirm('Copy Services + Expenses from the latest earlier month into 2026-12?')) return;
+            try {
+              const r = await DataService.copyServicesAndExpensesToMonth('2026-12');
+              alert(`Copied to 2026-12: ${r.services} services, ${r.expenses} expenses`);
+              window.location.reload();
+            } catch (error) {
+              console.error('Error copying to December:', error);
+              alert('❌ Copy failed');
+            }
+          }}
+        >
+          Copy Services + Expenses to December
+        </button>
+      </div>
+
       {/* USER / AUTH */}
       <div className="card">
         <div className="card-header">

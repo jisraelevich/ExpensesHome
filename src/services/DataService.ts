@@ -249,6 +249,70 @@ class DataService {
   }
 
   /**
+   * TEMPORARY: one-time copy of services + manual expenses into `month`,
+   * using the latest earlier value of each one. Remove once the automatic
+   * carry-forward for the 3 tabs exists.
+   */
+  public static async copyServicesAndExpensesToMonth(
+    month: string
+  ): Promise<{ services: number; expenses: number }> {
+    const data = await this.loadAllData();
+    const now = new Date().toISOString();
+    const slug = (s: string) => s.toLowerCase().replace(/\W+/g, '-');
+
+    const latestBefore = <T extends { month: string }>(rows: T[], key: (r: T) => string) => {
+      const latest = new Map<string, T>();
+      for (const r of rows) {
+        if (r.month >= month) continue;
+        const k = key(r);
+        const cur = latest.get(k);
+        if (!cur || r.month > cur.month) latest.set(k, r);
+      }
+      return latest;
+    };
+
+    let services = 0;
+    const haveServices = new Set(data.services.filter((s) => s.month === month).map((s) => s.description));
+    for (const [description, prev] of latestBefore(data.services, (s) => s.description)) {
+      if (haveServices.has(description)) continue;
+      const day = Math.min(prev.dueDay, 28);
+      data.services.push({
+        ...prev,
+        id: `svc-${slug(description)}-${month}`,
+        month,
+        dueDate: `${month}-${String(day).padStart(2, '0')}`,
+        isPaid: false,
+        paidDate: undefined,
+        createdAt: now,
+        updatedAt: now,
+      });
+      services++;
+    }
+
+    let expenses = 0;
+    const manual = data.expenses.filter((e) => !e.isFromRule);
+    const haveExpenses = new Set(manual.filter((e) => e.month === month).map((e) => e.description));
+    for (const [description, prev] of latestBefore(manual, (e) => e.description)) {
+      if (haveExpenses.has(description)) continue;
+      data.expenses.push({
+        ...prev,
+        id: `copy-${slug(description)}-${month}`,
+        month,
+        status: 'later',
+        doneDate: undefined,
+        dollarRateAtDone: undefined,
+        notes: prev.notes ? `${prev.notes} (copied from ${prev.month})` : `Copied from ${prev.month}`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      expenses++;
+    }
+
+    if (services > 0 || expenses > 0) await this.saveAllData(data);
+    return { services, expenses };
+  }
+
+  /**
    * Reset to default data
    */
   public static async resetToDefaults(): Promise<void> {
