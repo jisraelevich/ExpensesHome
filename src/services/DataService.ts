@@ -418,6 +418,41 @@ class DataService {
   }
 
   /**
+   * Rename a manual expense in every month (the name is what identifies it across months, so the
+   * carry-forward does not copy the old name back). Auto-generated (rule) expenses are not touched.
+   * Returns how many monthly records were renamed.
+   */
+  public static async renameExpense(oldDescription: string, newDescription: string): Promise<number> {
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+    const oldKey = norm(oldDescription);
+    const newKey = norm(newDescription);
+    const trimmed = newDescription.trim();
+    if (!trimmed) return 0;
+
+    const data = await this.loadAllData();
+    const now = new Date().toISOString();
+    let count = 0;
+    data.expenses = data.expenses.map((e) => {
+      if (e.isFromRule || norm(e.description) !== oldKey) return e;
+      count++;
+      return { ...e, description: trimmed, updatedAt: now };
+    });
+
+    if (data.config.carryForwardSkipped?.length) {
+      data.config = {
+        ...data.config,
+        carryForwardSkipped: data.config.carryForwardSkipped.map((entry) => {
+          const [table, month, key] = entry.split('|');
+          return table === 'expenses' && key === oldKey ? `${table}|${month}|${newKey}` : entry;
+        }),
+      };
+    }
+
+    if (count > 0) await this.saveAllData(data);
+    return count;
+  }
+
+  /**
    * Reset to default data
    */
   public static async resetToDefaults(): Promise<void> {

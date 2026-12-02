@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useTable, useAppData } from '../hooks';
 import { Expense, CreditCardMonthly, DebtMonthly, Debt } from '../types';
 import ExpenseForm from '../components/ExpenseForm';
+import { getCurrentDate } from '../utils/helpers';
 import MoneyInput from '../components/MoneyInput';
 import ConfirmModal from '../components/ConfirmModal';
 import DataService from '../services/DataService';
+import { useDialog } from '../components/DialogProvider';
 
 interface ExpensesPageProps {
   month: string;
@@ -18,11 +20,16 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
   const [selectedExpense, setSelectedExpense] = useState<Expense | undefined>();
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { alert } = useDialog();
   
   // Auto-populate expenses from credit cards and debts for current month
   useEffect(() => {
     const syncToExpenses = async () => {
       if (!data?.creditCardsMonthly && !data?.debtsMonthly) return;
+
+      // Auto-synced rows the user deleted for this month must not come back
+      const skipped = new Set((await DataService.loadAllData()).config.carryForwardSkipped ?? []);
+      const isSkipped = (id: string) => skipped.has(`expenses|${month}|${id.toLowerCase()}`);
       
       // Sync credit cards
       const ccForMonth = data.creditCardsMonthly?.filter(
@@ -40,6 +47,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
         if (!existingExpense) {
           // Stable id: every browser generates the same record for the same card + month
           const newId = `rule-cc-${cc.creditCardId}-${month}`;
+          if (isSkipped(newId)) continue;
           if (items.some((exp) => exp.id === newId)) continue;
           const newExpense: Expense = {
             id: newId,
@@ -85,6 +93,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
           
           if (!existingExpense) {
             const newId = `rule-debt-${debt.id}-${month}`;
+            if (isSkipped(newId)) continue;
             if (items.some((exp) => exp.id === newId)) continue;
             const newExpense: Expense = {
               id: newId,
@@ -172,11 +181,40 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
     }
   };
 
-  const handleEditDescription = async (expenseId: string, newDescription: string) => {
+  const normalizeName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+  // Renames the expense in every month; returns false when nothing was changed
+  const handleRename = async (expense: Expense, newName: string): Promise<boolean> => {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === expense.description) return false;
+    const duplicate = manualExpenses.some(
+      (e) => e.id !== expense.id && normalizeName(e.description) === normalizeName(trimmed)
+    );
+    if (duplicate) {
+      await alert(`"${trimmed}" already exists in ${month}.`, 'Duplicate expense');
+      return false;
+    }
+    await DataService.renameExpense(expense.description, trimmed);
+    await refresh();
+    onRefresh();
+    return true;
+  };
+
+  const handleEditNotes = async (expenseId: string, newNotes: string) => {
     const expense = currentMonth.find((e) => e.id === expenseId);
-    if (expense) {
-      await updateItem(expenseId, { description: newDescription });
+    const notes = newNotes.trim();
+    if (expense && notes !== (expense.notes ?? '')) {
+      await updateItem(expenseId, { notes: notes || undefined });
       onRefresh();
+    }
+  };
+
+  // Enter saves (leaves the field), Escape restores the original text
+  const commitKeys = (original: string) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur();
+    if (e.key === 'Escape') {
+      e.currentTarget.value = original;
+      e.currentTarget.blur();
     }
   };
 
@@ -198,16 +236,22 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
 
   const handleEditCategory = async (expenseId: string, newCategory: string) => {
     const expense = currentMonth.find((e) => e.id === expenseId);
-    if (expense) {
-      await updateItem(expenseId, { category: newCategory || undefined });
+    const category = newCategory.trim();
+    if (expense && category !== (expense.category ?? '')) {
+      await updateItem(expenseId, { category: category || undefined });
       onRefresh();
     }
   };
 
   const handleEditStatus = async (expenseId: string, newStatus: 'done' | 'now' | 'later') => {
     const expense = currentMonth.find((e) => e.id === expenseId);
-    if (expense) {
-      await updateItem(expenseId, { status: newStatus });
+    if (expense && expense.status !== newStatus) {
+      // Marking as done saves today's date and the exchange rate (for historical reports), like the add form
+      const updates: Partial<Expense> =
+        newStatus === 'done'
+          ? { status: newStatus, dollarRateAtDone: latestRate, doneDate: getCurrentDate() }
+          : { status: newStatus, dollarRateAtDone: undefined, doneDate: undefined };
+      await updateItem(expenseId, updates);
       onRefresh();
     }
   };
@@ -232,7 +276,11 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
       // Not found in storage: the grid was out of date, reload it from storage
       if (!removed) await refresh();
       // Keep it deleted: carry-forward must not copy it back from an earlier month
-      await DataService.skipCarryForward('expenses', expenseToDelete.month, expenseToDelete.description);
+      await DataService.skipCarryForward(
+        'expenses',
+        expenseToDelete.month,
+        expenseToDelete.isFromRule ? expenseToDelete.id : expenseToDelete.description
+      );
       closeDeleteDialog();
       onRefresh();
     } catch (error) {
@@ -299,6 +347,11 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
               Delete <strong>{expenseToDelete?.description || 'this expense'}</strong> for {month}?
             </p>
             <p style={{ margin: 0, color: '#888', fontSize: '12px' }}>This cannot be undone.</p>
+            {expenseToDelete?.isFromRule && (
+              <p style={{ margin: '8px 0 0 0', color: '#888', fontSize: '12px' }}>
+                This row is auto-synced from the credit card / debt data. It will not be recreated for {month}; the card or debt amount itself is not changed.
+              </p>
+            )}
             {deleteError && <p style={{ margin: '8px 0 0 0', color: '#c0392b', fontSize: '12px' }}>{deleteError}</p>}
           </>
         }
@@ -497,13 +550,14 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   {exp.fromCreditCard ? '✓' : '-'}
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <span style={{ fontSize: '11px', color: '#999' }}>🔒</span>
+                                  <button className="button button-small" title="Delete this expense" onClick={() => setExpenseToDelete(exp)}>🗑️</button>
                                 </td>
                               </>
                             ) : (
                               <>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <input type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Description" value={exp.description} onChange={(e) => handleEditDescription(exp.id, e.target.value)} />
+                                  <input key={`${exp.id}-desc-${exp.description}`} type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Description" title="Name (applies to all months)" defaultValue={exp.description} onFocus={(e) => e.target.select()} onBlur={async (e) => { const input = e.currentTarget; const renamed = await handleRename(exp, input.value); if (!renamed) input.value = exp.description; }} onKeyDown={commitKeys(exp.description)} />
+                                  <input key={`${exp.id}-notes-${exp.notes ?? ''}`} type="text" style={{ width: '100%', marginTop: '2px', padding: '2px 3px', minHeight: '20px', fontSize: '11px', lineHeight: '1', color: '#666', border: '1px solid #e0e0e0', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Notes" defaultValue={exp.notes ?? ''} onFocus={(e) => e.target.select()} onBlur={(e) => handleEditNotes(exp.id, e.currentTarget.value)} onKeyDown={commitKeys(exp.notes ?? '')} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
                                   <MoneyInput style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountPesos} onValueChange={(v) => handleEditAmountPesos(exp.id, v)} />
@@ -512,7 +566,7 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   <MoneyInput style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountDollars} onValueChange={(v) => handleEditAmountDollars(exp.id, v)} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <input type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Category" value={exp.category || ''} onChange={(e) => handleEditCategory(exp.id, e.target.value)} />
+                                  <input key={`${exp.id}-cat-${exp.category ?? ''}`} type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Category" defaultValue={exp.category ?? ''} onFocus={(e) => e.target.select()} onBlur={(e) => handleEditCategory(exp.id, e.currentTarget.value)} onKeyDown={commitKeys(exp.category ?? '')} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
                                   <div className="status-button-group inline">
@@ -528,7 +582,6 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   </label>
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <button className="button button-small" onClick={() => { setSelectedExpense(exp); setShowForm(true); }}>✏️</button>{' '}
                                   <button className="button button-small" title="Delete this expense" onClick={() => setExpenseToDelete(exp)}>🗑️</button>
                                 </td>
                               </>
