@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTable, useAppData } from '../hooks';
 import { Expense, CreditCardMonthly, DebtMonthly, Debt } from '../types';
 import ExpenseForm from '../components/ExpenseForm';
-import { parseMoneyInput, formatMoneyInput } from '../utils/helpers';
+import MoneyInput from '../components/MoneyInput';
 
 interface ExpensesPageProps {
   month: string;
@@ -462,10 +462,10 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   <input type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Description" value={exp.description} onChange={(e) => handleEditDescription(exp.id, e.target.value)} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <input type="number" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', textAlign: 'right', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountPesos} onChange={(e) => handleEditAmountPesos(exp.id, parseFloat(e.target.value) || 0)} step="0.01" placeholder="0.00" />
+                                  <MoneyInput style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountPesos} onValueChange={(v) => handleEditAmountPesos(exp.id, v)} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <input type="number" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', textAlign: 'right', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountDollars} onChange={(e) => handleEditAmountDollars(exp.id, parseFloat(e.target.value) || 0)} step="0.01" placeholder="0.00" />
+                                  <MoneyInput style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', fontFamily: 'monospace', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} value={exp.amountDollars} onValueChange={(v) => handleEditAmountDollars(exp.id, v)} />
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
                                   <input type="text" style={{ width: '100%', padding: '2px 3px', minHeight: '22px', fontSize: '12px', lineHeight: '1', border: '1px solid #ccc', borderRadius: '3px', backgroundColor: '#fff' }} placeholder="Category" value={exp.category || ''} onChange={(e) => handleEditCategory(exp.id, e.target.value)} />
