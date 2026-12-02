@@ -3,6 +3,8 @@ import { useTable, useAppData } from '../hooks';
 import { Expense, CreditCardMonthly, DebtMonthly, Debt } from '../types';
 import ExpenseForm from '../components/ExpenseForm';
 import MoneyInput from '../components/MoneyInput';
+import ConfirmModal from '../components/ConfirmModal';
+import DataService from '../services/DataService';
 
 interface ExpensesPageProps {
   month: string;
@@ -10,10 +12,12 @@ interface ExpensesPageProps {
 }
 
 export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
-  const { items, addItem, updateItem } = useTable<Expense>('expenses');
+  const { items, addItem, updateItem, deleteItem, refresh } = useTable<Expense>('expenses');
   const { data } = useAppData();
   const [showForm, setShowForm] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | undefined>();
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   
   // Auto-populate expenses from credit cards and debts for current month
   useEffect(() => {
@@ -216,6 +220,27 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
     }
   };
 
+  const closeDeleteDialog = () => {
+    setExpenseToDelete(null);
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!expenseToDelete) return;
+    try {
+      const removed = await deleteItem(expenseToDelete.id);
+      // Not found in storage: the grid was out of date, reload it from storage
+      if (!removed) await refresh();
+      // Keep it deleted: carry-forward must not copy it back from an earlier month
+      await DataService.skipCarryForward('expenses', expenseToDelete.month, expenseToDelete.description);
+      closeDeleteDialog();
+      onRefresh();
+    } catch (error) {
+      console.error('Error deleting expense:', error);
+      setDeleteError('Could not delete the expense. Please try again.');
+    }
+  };
+
   const totalPesos = currentMonth.reduce((sum, exp) => sum + exp.amountPesos, 0);
 
   // Calculate totals by status
@@ -265,6 +290,25 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
 
   return (
     <div className="page">
+      <ConfirmModal
+        isOpen={expenseToDelete !== null}
+        title="Delete expense"
+        message={
+          <>
+            <p style={{ margin: '0 0 8px 0' }}>
+              Delete <strong>{expenseToDelete?.description || 'this expense'}</strong> for {month}?
+            </p>
+            <p style={{ margin: 0, color: '#888', fontSize: '12px' }}>This cannot be undone.</p>
+            {deleteError && <p style={{ margin: '8px 0 0 0', color: '#c0392b', fontSize: '12px' }}>{deleteError}</p>}
+          </>
+        }
+        confirmLabel="Accept"
+        cancelLabel="Cancel"
+        danger
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteDialog}
+      />
+
       <div className="page-header">
         <h2>💰 Expenses</h2>
         <button 
@@ -484,7 +528,8 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
                                   </label>
                                 </td>
                                 <td style={{ padding: '4px 2px' }}>
-                                  <button className="button button-small" onClick={() => { setSelectedExpense(exp); setShowForm(true); }}>✏️</button>
+                                  <button className="button button-small" onClick={() => { setSelectedExpense(exp); setShowForm(true); }}>✏️</button>{' '}
+                                  <button className="button button-small" title="Delete this expense" onClick={() => setExpenseToDelete(exp)}>🗑️</button>
                                 </td>
                               </>
                             )}

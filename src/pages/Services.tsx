@@ -261,7 +261,7 @@ export default function ServicesPage({ month, onRefresh }: ServicesPageProps) {
                         placeholder="Account / ID"
                         title="Account or customer number (applies to all months)"
                         style={{
-                          width: '30ch',
+                          width: '20ch',
                           maxWidth: '100%',
                           padding: '4px',
                           border: '1px solid #ccc',
