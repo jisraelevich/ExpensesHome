@@ -9,15 +9,24 @@ interface DollarRatesPageProps {
   onRefresh: () => void;
 }
 
+const getTodayLocal = (): string => {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${mm}-${dd}`;
+};
+
+const getDefaultFormData = () => ({
+  date: getTodayLocal(),
+  mepValue: 200,
+  correctionValue: 0,
+  source: 'Manual Entry',
+});
+
 export default function DollarRatesPage({ month, onRefresh }: DollarRatesPageProps) {
   const { items, addItem } = useTable<DollarRate>('dollarRates');
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({
-    date: `${month}-01`,
-    mepValue: 200,
-    correctionValue: 0,
-    source: 'Manual Entry',
-  });
+  const [formData, setFormData] = useState(getDefaultFormData);
 
   // Show all rates (not filtered by month, as these are global rates)
   // But highlight the most recent one for the current month
@@ -39,12 +48,7 @@ export default function DollarRatesPage({ month, onRefresh }: DollarRatesPagePro
       updatedAt: getCurrentDate(),
     });
 
-    setFormData({
-      date: `${month}-01`,
-      mepValue: 200,
-      correctionValue: 0,
-      source: 'Manual Entry',
-    });
+    setFormData(getDefaultFormData());
     setShowForm(false);
     onRefresh();
   };
@@ -55,7 +59,10 @@ export default function DollarRatesPage({ month, onRefresh }: DollarRatesPagePro
         <h2>💵 Dollar Exchange Rates (Historical)</h2>
         <button 
           className="button button-primary"
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => {
+            if (!showForm) setFormData(getDefaultFormData());
+            setShowForm(!showForm);
+          }}
         >
           {showForm ? 'Cancel' : 'Add Rate'}
         </button>

@@ -148,6 +148,102 @@ export function computeMonth(data: StorageData, month: string): MonthReport {
   return { month, rate, areas, expenseCategories, total };
 }
 
+// ---------- Report by item ----------
+
+/** Categories of the "By item" report: the service types, plus credit cards and loans */
+export const ITEM_CATEGORIES: { key: string; label: string }[] = [
+  { key: 'electricity', label: 'Electricity' },
+  { key: 'gas', label: 'Gas' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'water', label: 'Water' },
+  { key: 'internet', label: 'Internet' },
+  { key: 'taxes', label: 'Taxes' },
+  { key: 'other', label: 'Other services' },
+  { key: 'card', label: 'Card' },
+  { key: 'loan', label: 'Loan' },
+];
+
+export const ITEM_COLORS = ['#667eea', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#14b8a6', '#f97316', '#64748b', '#ec4899'];
+
+export interface ItemOption {
+  id: string;
+  label: string;
+}
+
+/** A service is identified across months by its base id, or by its description when it has none */
+const serviceKey = (s: { serviceBaseId?: string; description: string }) =>
+  s.serviceBaseId || `desc:${(s.description || '').trim().toLowerCase()}`;
+
+/** The items (services, cards or loans) that can be picked inside a category */
+export function listItemOptions(data: StorageData, category: string): ItemOption[] {
+  if (category === 'card') {
+    return (data.creditCards ?? []).map((c) => ({ id: c.id, label: `${c.bankName} (${c.cardType})` }));
+  }
+  if (category === 'loan') {
+    return (data.debts ?? []).map((d) => ({ id: d.id, label: d.name }));
+  }
+  const options = new Map<string, ItemOption>();
+  (data.services ?? [])
+    .filter((s) => s.type === category)
+    .forEach((s) => {
+      const id = serviceKey(s);
+      if (!options.has(id)) options.set(id, { id, label: (s.description || '').trim() || '(no description)' });
+    });
+  return Array.from(options.values()).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Average of the rates dated inside the month; falls back to the same rule as getMonthRate */
+export function getMonthAverageRate(rates: DollarRate[], month: string): MonthRate | null {
+  const inMonth = (rates ?? []).filter((r) => r && typeof r.date === 'string' && r.realValue > 0 && r.date.slice(0, 7) === month);
+  if (inMonth.length > 0) {
+    const avg = inMonth.reduce((s, r) => s + r.realValue, 0) / inMonth.length;
+    const lastDate = inMonth.reduce((best, r) => (r.date > best ? r.date : best), inMonth[0].date);
+    return { rate: avg, date: lastDate, source: 'month' };
+  }
+  return getMonthRate(rates, month);
+}
+
+export interface ItemSeries {
+  id: string;
+  label: string;
+  months: { ars: number; usd: number }[]; // one entry per month, as paid
+}
+
+/** Paid amounts per month of every item in the category (or only `itemId` when given) */
+export function computeItemSeries(data: StorageData, category: string, itemId: string, months: string[]): ItemSeries[] {
+  const monthIndex = new Map(months.map((m, i) => [m, i]));
+  const rows = new Map<string, ItemSeries>();
+  listItemOptions(data, category)
+    .filter((o) => !itemId || o.id === itemId)
+    .forEach((o) => rows.set(o.id, { id: o.id, label: o.label, months: months.map(() => ({ ars: 0, usd: 0 })) }));
+
+  const add = (id: string, month: string, ars: number, usd: number) => {
+    const row = rows.get(id);
+    const i = monthIndex.get(month);
+    if (!row || i === undefined) return;
+    row.months[i].ars += ars;
+    row.months[i].usd += usd;
+  };
+
+  if (category === 'card') {
+    (data.creditCardsMonthly ?? [])
+      .filter((m) => m.isPaid)
+      .forEach((m) => add(m.creditCardId, m.month, m.amountPesos || 0, m.amountDollars || 0));
+  } else if (category === 'loan') {
+    (data.debtsMonthly ?? []).forEach((m) =>
+      (m.subpayments ?? [])
+        .filter((sp) => m.isPaid || sp.isPaid)
+        .forEach((sp) => add(m.debtId, m.month, sp.amountARS || 0, sp.amountUSD || 0))
+    );
+  } else {
+    (data.services ?? [])
+      .filter((s) => s.isPaid && s.type === category)
+      .forEach((s) => add(serviceKey(s), s.month, s.amountPesos || 0, 0));
+  }
+
+  return Array.from(rows.values());
+}
+
 export function monthsOfYear(year: number): string[] {
   return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
 }

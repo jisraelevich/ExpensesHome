@@ -156,21 +156,6 @@ export default function DashboardPage({ data, month }: DashboardPageProps) {
         </div>
       </div>
 
-      {/* Quick Links */}
-      <div className="card">
-        <div className="card-header">
-          <h3>Quick Actions</h3>
-        </div>
-        <div className="card-content">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
-            <button className="button button-primary">Add Credit Card</button>
-            <button className="button button-primary">Add Expense</button>
-            <button className="button button-secondary">Export Report</button>
-            <button className="button button-secondary">Import Data</button>
-          </div>
-        </div>
-      </div>
-
       {/* Backup & Restore */}
       <div className="card">
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -4,12 +4,17 @@ import {
   AREAS,
   Amount,
   Currency,
+  ITEM_CATEGORIES,
+  ITEM_COLORS,
   MonthReport,
   addAmounts,
   availableYears,
+  computeItemSeries,
   computeMonth,
   emptyAmount,
   formatAmount,
+  getMonthAverageRate,
+  listItemOptions,
   monthsOfYear,
   percentChange,
   pick,
@@ -26,7 +31,7 @@ interface ReportsPageProps {
   month: string;
 }
 
-type Tab = 'year' | 'category' | 'compare' | 'rate';
+type Tab = 'year' | 'category' | 'item' | 'compare' | 'rate';
 
 const EXPENSE_SHADES = ['#0ea5e9', '#38bdf8', '#0284c7', '#22d3ee', '#075985', '#06b6d4', '#7dd3fc', '#0e7490'];
 
@@ -67,6 +72,9 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
   const [catMonth, setCatMonth] = useState(currentMonth);
   const [monthB, setMonthB] = useState(currentMonth);
   const [monthA, setMonthA] = useState(getPreviousMonth(currentMonth));
+  const [itemCategory, setItemCategory] = useState('electricity');
+  const [itemId, setItemId] = useState('');
+  const [itemCurrency, setItemCurrency] = useState<Currency>('ARS');
 
   // Follow the month selected at the top of the app
   useEffect(() => {
@@ -311,6 +319,154 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
     </div>
   );
 
+  // ---------- By item ----------
+  const itemOptions = useMemo(() => listItemOptions(data, itemCategory), [data, itemCategory]);
+  const itemSeries = useMemo(() => computeItemSeries(data, itemCategory, itemId, months), [data, itemCategory, itemId, months]);
+  const monthRates = useMemo(() => months.map((m) => getMonthAverageRate(data.dollarRates, m)), [data.dollarRates, months]);
+
+  const renderItem = () => {
+    const ic: Currency = hasRate ? itemCurrency : 'ARS';
+    // Pesos: ARS + USD at the month's average rate. Dollars: USD + ARS / average rate.
+    const convert = (ars: number, usd: number, rate: number | null) => {
+      if (!rate) return ic === 'ARS' ? ars : usd;
+      return ic === 'ARS' ? ars + usd * rate : usd + ars / rate;
+    };
+    const rows = itemSeries.map((s, i) => ({
+      ...s,
+      color: ITEM_COLORS[i % ITEM_COLORS.length],
+      values: s.months.map((m, mi) => convert(m.ars, m.usd, monthRates[mi]?.rate ?? null)),
+    }));
+    const monthTotals = months.map((_, mi) => rows.reduce((sum, r) => sum + r.values[mi], 0));
+    const grandTotal = monthTotals.reduce((a, b) => a + b, 0);
+    const paidMonths = monthTotals.filter((v) => v > 0).length;
+    const topIndex = monthTotals.reduce((best, v, i) => (v > monthTotals[best] ? i : best), 0);
+    const categoryLabel = ITEM_CATEGORIES.find((c) => c.key === itemCategory)?.label ?? '';
+
+    return (
+      <>
+        <div className="card">
+          <div className="report-toolbar">
+            <h3 style={{ margin: 0 }}>Paid by month ({ic === 'ARS' ? 'pesos' : 'dollars'})</h3>
+            <div className="report-controls">
+              <select
+                value={itemCategory}
+                onChange={(e) => {
+                  setItemCategory(e.target.value);
+                  setItemId('');
+                }}
+              >
+                {ITEM_CATEGORIES.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <select value={itemId} onChange={(e) => setItemId(e.target.value)}>
+                <option value="">All {categoryLabel.toLowerCase()}</option>
+                {itemOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <select value={ic} onChange={(e) => setItemCurrency(e.target.value as Currency)} disabled={!hasRate}>
+                <option value="ARS">Pesos (as paid)</option>
+                <option value="USD">Dollars (converted)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-card-label">Total paid {year}</div>
+              <div className="stat-card-value">{money(grandTotal, ic)}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-card-label">Monthly average</div>
+              <div className="stat-card-value">{money(paidMonths ? grandTotal / paidMonths : 0, ic)}</div>
+              <div className="stat-card-change">{paidMonths} months with payments</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-card-label">Highest month</div>
+              <div className="stat-card-value">{monthTotals[topIndex] > 0 ? money(monthTotals[topIndex], ic) : '-'}</div>
+              <div className="stat-card-change">{monthTotals[topIndex] > 0 ? labelOf(months[topIndex]) : ''}</div>
+            </div>
+          </div>
+
+          {rows.length === 0 ? (
+            <div className="chart-empty">There are no items in this category</div>
+          ) : (
+            <BarChart
+              labels={months.map(shortMonth)}
+              series={rows.map((r) => ({ name: r.label, color: r.color, values: r.values }))}
+              format={(v) => money(v, ic)}
+            />
+          )}
+        </div>
+
+        {rows.length > 0 && (
+          <div className="card">
+            <div className="report-table-wrap">
+              <table className="report-table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    {months.map((m) => (
+                      <th key={m}>{shortMonth(m)}</th>
+                    ))}
+                    <th>Year</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <span className="report-dot" style={{ background: r.color }} />
+                        {r.label}
+                      </td>
+                      {r.values.map((v, i) => (
+                        <td key={months[i]}>{v ? money(v, ic) : '-'}</td>
+                      ))}
+                      <td>
+                        <strong>{money(r.values.reduce((a, b) => a + b, 0), ic)}</strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    {monthTotals.map((v, i) => (
+                      <td key={months[i]}>{v ? money(v, ic) : '-'}</td>
+                    ))}
+                    <td>{money(grandTotal, ic)}</td>
+                  </tr>
+                  <tr>
+                    <td>Average dollar rate</td>
+                    {monthRates.map((r, i) => (
+                      <td
+                        key={months[i]}
+                        title={r ? `${r.date}${r.source === 'month' ? '' : ' (carried from another month)'}` : ''}
+                        style={{ fontWeight: 400 }}
+                      >
+                        {r ? `${r.source === 'month' ? '' : '~'}${money(r.rate, 'ARS', 0)}` : '-'}
+                      </td>
+                    ))}
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p style={{ fontSize: 11, color: '#888', marginBottom: 0 }}>
+              Only paid items are counted, in the month they belong to. Conversions use the average of the dollar rates dated in that month
+              (a "~" means the rate was carried from another month).
+            </p>
+          </div>
+        )}
+      </>
+    );
+  };
+
   // ---------- Month vs month ----------
   const reportA = useMemo(() => computeMonth(data, monthA), [data, monthA]);
   const reportB = useMemo(() => computeMonth(data, monthB), [data, monthB]);
@@ -468,6 +624,7 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'year', label: '📅 Year overview' },
     { id: 'category', label: '🍩 By category' },
+    { id: 'item', label: '🔎 By item' },
     { id: 'compare', label: '⚖️ Month vs month' },
     { id: 'rate', label: '💵 Dollar rate' },
   ];
@@ -492,7 +649,7 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
           ))}
         </div>
         <div className="report-controls">
-          {(tab === 'year' || tab === 'rate' || (tab === 'category' && period === 'year')) && (
+          {(tab === 'year' || tab === 'rate' || tab === 'item' || (tab === 'category' && period === 'year')) && (
             <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
               {years.map((y) => (
                 <option key={y} value={y}>
@@ -501,7 +658,7 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
               ))}
             </select>
           )}
-          {tab !== 'rate' && (
+          {tab !== 'rate' && tab !== 'item' && (
             <div className="segmented" title={hasRate ? 'Show amounts in' : 'Add a dollar rate to see dollars'}>
               <button className={cur === 'ARS' ? 'active' : ''} onClick={() => setCurrency('ARS')}>
                 ARS
@@ -520,6 +677,7 @@ export default function ReportsPage({ data, month }: ReportsPageProps) {
 
       {tab === 'year' && renderYear()}
       {tab === 'category' && renderCategory()}
+      {tab === 'item' && renderItem()}
       {tab === 'compare' && renderCompare()}
       {tab === 'rate' && renderRate()}
     </div>
