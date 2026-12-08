@@ -265,11 +265,13 @@ export default function InvestmentsPage({ month, onRefresh }: InvestmentsPagePro
 
                       // Always recalculate from startDate if it exists
                       if (investment.startDate) {
-                        currentPaymentNumber = DataService.calculatePaymentNumberFromDate(investment.startDate);
+                        const now = new Date();
+                        const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                        currentPaymentNumber = DataService.calculateFullMonthsBetween(investment.startDate, todayLocal);
                         
                         // If endDate exists, calculate total from date range; otherwise use manual value
                         if (investment.endDate) {
-                          totalPayments = DataService.calculateTotalPaymentsFromDates(investment.startDate, investment.endDate);
+                          totalPayments = Math.max(1, DataService.calculateFullMonthsBetween(investment.startDate, investment.endDate));
                           paymentInfo = ` (from ${investment.startDate} to ${investment.endDate})`;
                         } else {
                           paymentInfo = ` (started ${investment.startDate})`;

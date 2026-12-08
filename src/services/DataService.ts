@@ -594,6 +594,17 @@ class DataService {
   }
 
   /**
+   * Number of COMPLETE months between two YYYY-MM-DD dates (day of month is taken into account)
+   * Example: 2020-04-20 → 2026-12-07 = 79, 2020-04-20 → 2050-04-20 = 360
+   */
+  public static calculateFullMonthsBetween(startDate: string, endDate: string): number {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    const months = (ey - sy) * 12 + (em - sm) - (ed < sd ? 1 : 0);
+    return Math.max(0, months);
+  }
+
+  /**
    * Calculate payment number for a given month (legacy, uses startMonth)
    */
   public static calculatePaymentNumber(startMonth: string, targetMonth: string): number {
