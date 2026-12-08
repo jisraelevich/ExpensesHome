@@ -21,27 +21,51 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
       totalPayments: 20,
       startDate: getCurrentDate(),
       startMonth: getCurrentDate().slice(0, 7),
+      endDate: addMonthsToDate(getCurrentDate(), 19),
       isActive: true,
       notes: '',
     }
   );
 
-  // Only ONE of (number of payments, end date) is entered; the other one is always derived from it
-  const [endMode, setEndMode] = useState<'count' | 'date'>(initialData?.endDate ? 'date' : 'count');
-  const startDate = formData.startDate || getCurrentDate();
-  const paymentCount = formData.totalPayments && formData.totalPayments > 0 ? formData.totalPayments : 20;
-  const effectiveTotal =
-    endMode === 'date' && formData.endDate
-      ? Math.max(1, DataService.calculateTotalPaymentsFromDates(startDate, formData.endDate))
-      : paymentCount;
-  const effectiveEndDate = endMode === 'count' ? addMonthsToDate(startDate, paymentCount - 1) : formData.endDate;
+  // Number of payments and end date are linked: editing one recalculates the other.
+  // The last one edited wins when the start date changes.
+  const [lastEdited, setLastEdited] = useState<'count' | 'date'>(initialData?.endDate ? 'date' : 'count');
 
-  const switchMode = (mode: 'count' | 'date') => {
-    if (mode === endMode) return;
-    // Carry the derived value over so nothing is lost when switching
-    if (mode === 'date') setFormData({ ...formData, endDate: effectiveEndDate });
-    else setFormData({ ...formData, totalPayments: effectiveTotal });
-    setEndMode(mode);
+  const changeCount = (value: string) => {
+    const count = parseInt(value);
+    setLastEdited('count');
+    if (isNaN(count) || count < 1) {
+      setFormData({ ...formData, totalPayments: undefined });
+      return;
+    }
+    const start = formData.startDate || getCurrentDate();
+    setFormData({ ...formData, totalPayments: count, endDate: addMonthsToDate(start, count - 1) });
+  };
+
+  const changeEndDate = (value: string) => {
+    setLastEdited('date');
+    if (!value) {
+      setFormData({ ...formData, endDate: undefined });
+      return;
+    }
+    const start = formData.startDate || getCurrentDate();
+    setFormData({
+      ...formData,
+      endDate: value,
+      totalPayments: Math.max(1, DataService.calculateTotalPaymentsFromDates(start, value)),
+    });
+  };
+
+  const changeStartDate = (value: string) => {
+    const next: Partial<Investment> = { ...formData, startDate: value, startMonth: value.slice(0, 7) };
+    if (value) {
+      if (lastEdited === 'date' && formData.endDate) {
+        next.totalPayments = Math.max(1, DataService.calculateTotalPaymentsFromDates(value, formData.endDate));
+      } else if (formData.totalPayments && formData.totalPayments > 0) {
+        next.endDate = addMonthsToDate(value, formData.totalPayments - 1);
+      }
+    }
+    setFormData(next);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,10 +80,10 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
         broker: formData.broker || '',
         type: (formData.type as any) || 'insurance-life',
         currency: (formData.currency as any) || 'ARS',
-        totalPayments: effectiveTotal,
+        totalPayments: formData.totalPayments || 20,
         startDate: formData.startDate || getCurrentDate(),
         startMonth: formData.startMonth || getCurrentDate().slice(0, 7),
-        endDate: effectiveEndDate,
+        endDate: formData.endDate,
         isActive: formData.isActive !== undefined ? formData.isActive : true,
         notes: formData.notes,
         createdAt: initialData?.createdAt || now,
@@ -159,32 +183,16 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
           </select>
         </div>
 
-        {/* How the end is defined */}
-        <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '16px', fontSize: '12px' }}>
-          <span style={{ fontWeight: 600 }}>Define the end by:</span>
-          <label style={{ display: 'flex', gap: '4px', cursor: 'pointer' }}>
-            <input type="radio" name="endMode" checked={endMode === 'count'} onChange={() => switchMode('count')} />
-            Number of payments
-          </label>
-          <label style={{ display: 'flex', gap: '4px', cursor: 'pointer' }}>
-            <input type="radio" name="endMode" checked={endMode === 'date'} onChange={() => switchMode('date')} />
-            End date
-          </label>
-        </div>
-
         {/* Total Payments */}
         <div>
-          <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>
-            Total Payments * {endMode === 'date' && <span style={{ color: '#888' }}>(calculated)</span>}
-          </label>
+          <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>Total Payments (cuotas) *</label>
           <input
             type="number"
             min="1"
-            value={endMode === 'date' ? effectiveTotal : formData.totalPayments || ''}
-            onChange={(e) => setFormData({ ...formData, totalPayments: parseInt(e.target.value) })}
+            value={formData.totalPayments ?? ''}
+            onChange={(e) => changeCount(e.target.value)}
             onFocus={(e) => e.target.select()}
             required
-            disabled={endMode === 'date'}
             style={{ 
               width: '100%',
               padding: '6px 8px',
@@ -201,14 +209,7 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
           <input
             type="date"
             value={formData.startDate || getCurrentDate()}
-            onChange={(e) => {
-              const date = e.target.value;
-              setFormData({ 
-                ...formData, 
-                startDate: date,
-                startMonth: date.slice(0, 7)
-              });
-            }}
+            onChange={(e) => changeStartDate(e.target.value)}
             onFocus={(e) => e.target.select()}
             required
             style={{ 
@@ -223,16 +224,12 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
 
         {/* End Date */}
         <div>
-          <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>
-            End Date {endMode === 'count' ? <span style={{ color: '#888' }}>(calculated)</span> : '*'}
-          </label>
+          <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>End Date</label>
           <input
             type="date"
-            value={(endMode === 'count' ? effectiveEndDate : formData.endDate) || ''}
-            onChange={(e) => setFormData({ ...formData, endDate: e.target.value || undefined })}
+            value={formData.endDate || ''}
+            onChange={(e) => changeEndDate(e.target.value)}
             onFocus={(e) => e.target.select()}
-            required={endMode === 'date'}
-            disabled={endMode === 'count'}
             style={{ 
               width: '100%',
               padding: '6px 8px',
