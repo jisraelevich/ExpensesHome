@@ -111,6 +111,20 @@ export function getNextMonth(month: string): string {
 }
 
 /**
+ * Add months to a YYYY-MM-DD date, keeping the day (clamped to the last day of the target month)
+ * Example: addMonthsToDate('2024-09-10', 119) -> '2034-08-10'
+ */
+export function addMonthsToDate(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const total = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(total / 12);
+  const targetMonth = total % 12; // 0-based
+  const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const targetDay = Math.min(day, lastDay);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+}
+
+/**
  * Calculate number of months between two dates (monthly payments)
  * Returns the number of full months from startDate to endDate (inclusive)
  */

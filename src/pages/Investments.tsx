@@ -265,13 +265,12 @@ export default function InvestmentsPage({ month, onRefresh }: InvestmentsPagePro
 
                       // Always recalculate from startDate if it exists
                       if (investment.startDate) {
-                        const now = new Date();
-                        const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-                        currentPaymentNumber = DataService.calculateFullMonthsBetween(investment.startDate, todayLocal);
+                        // Cuota N = N-th calendar month counting the start month as cuota 1
+                        currentPaymentNumber = DataService.calculatePaymentNumberFromDate(investment.startDate, monthly.month + '-01');
                         
                         // If endDate exists, calculate total from date range; otherwise use manual value
                         if (investment.endDate) {
-                          totalPayments = Math.max(1, DataService.calculateFullMonthsBetween(investment.startDate, investment.endDate));
+                          totalPayments = DataService.calculateTotalPaymentsFromDates(investment.startDate, investment.endDate);
                           paymentInfo = ` (from ${investment.startDate} to ${investment.endDate})`;
                         } else {
                           paymentInfo = ` (started ${investment.startDate})`;
