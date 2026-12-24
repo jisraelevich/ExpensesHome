@@ -27,28 +27,47 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
     const syncToExpenses = async () => {
       if (!data?.creditCardsMonthly && !data?.debtsMonthly) return;
 
+      // Always work on one fresh snapshot of the stored data (not on the page state, which may be stale)
+      const fresh = await DataService.loadAllData();
+      const storedExpenses = fresh.expenses ?? [];
+      let changed = false;
+
       // Auto-synced rows the user deleted for this month must not come back
-      const skipped = new Set((await DataService.loadAllData()).config.carryForwardSkipped ?? []);
+      const skipped = new Set(fresh.config.carryForwardSkipped ?? []);
       const isSkipped = (id: string) => skipped.has(`expenses|${month}|${id.toLowerCase()}`);
+
+      // Finds the generated row by its stable id (legacy rows: by description, only if not id-based)
+      const findGenerated = (id: string, description: string) =>
+        storedExpenses.find((exp) => exp.id === id) ??
+        storedExpenses.find(
+          (exp) =>
+            exp.month === month && exp.isFromRule && !exp.id.startsWith('rule-') && exp.description === description
+        );
+
+      const addItem = async (expense: Expense) => {
+        await DataService.addToTable<Expense>('expenses', expense);
+        storedExpenses.push(expense);
+        changed = true;
+      };
+      const updateItem = async (id: string, updates: Partial<Expense>) => {
+        await DataService.updateInTable<Expense>('expenses', id, updates);
+        changed = true;
+      };
       
-      // Sync credit cards
-      const ccForMonth = data.creditCardsMonthly?.filter(
-        (cc: CreditCardMonthly) => 
-          cc.month === month && 
-          (cc.amountPesos > 0 || cc.amountDollars > 0)
-      ) || [];
+      // Sync credit cards (rows that already exist are updated even when the amount drops to 0)
+      const ccForMonth = fresh.creditCardsMonthly?.filter((cc: CreditCardMonthly) => cc.month === month) || [];
       
       for (const cc of ccForMonth) {
-        const ccCard = data.creditCards?.find(c => c.id === cc.creditCardId);
+        const ccCard = fresh.creditCards?.find(c => c.id === cc.creditCardId);
         if (!ccCard) continue;
         
-        const existingExpense = items.find(exp => exp.description === ccCard.bankName && exp.month === month && exp.isFromRule);
+        // Stable id: every browser generates the same record for the same card + month
+        const newId = `rule-cc-${cc.creditCardId}-${month}`;
+        const existingExpense = findGenerated(newId, ccCard.bankName);
         
         if (!existingExpense) {
-          // Stable id: every browser generates the same record for the same card + month
-          const newId = `rule-cc-${cc.creditCardId}-${month}`;
+          if (!(cc.amountPesos > 0 || cc.amountDollars > 0)) continue;
           if (isSkipped(newId)) continue;
-          if (items.some((exp) => exp.id === newId)) continue;
           const newExpense: Expense = {
             id: newId,
             description: ccCard.bankName,
@@ -77,24 +96,24 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
       }
       
       // Sync debts marked as expenses
-      const debtsForMonth = data.debtsMonthly?.filter(
+      const debtsForMonth = fresh.debtsMonthly?.filter(
         (dm: DebtMonthly) => dm.month === month
       ) || [];
       
       for (const dm of debtsForMonth) {
-        const debt = data.debts?.find((d: Debt) => d.id === dm.debtId);
+        const debt = fresh.debts?.find((d: Debt) => d.id === dm.debtId);
         if (!debt || !debt.isExpense) continue;
         
         const totalAmount = dm.subpayments?.reduce((sum: number, sp: any) => sum + sp.amountARS, 0) || 0;
         const totalUSD = dm.subpayments?.reduce((sum: number, sp: any) => sum + sp.amountUSD, 0) || 0;
         
-        if (totalAmount > 0 || totalUSD > 0) {
-          const existingExpense = items.find(exp => exp.description === debt.name && exp.month === month && exp.isFromRule);
+        {
+          const newId = `rule-debt-${debt.id}-${month}`;
+          const existingExpense = findGenerated(newId, debt.name);
           
           if (!existingExpense) {
-            const newId = `rule-debt-${debt.id}-${month}`;
+            if (!(totalAmount > 0 || totalUSD > 0)) continue;
             if (isSkipped(newId)) continue;
-            if (items.some((exp) => exp.id === newId)) continue;
             const newExpense: Expense = {
               id: newId,
               description: debt.name,
@@ -124,9 +143,16 @@ export default function ExpensesPage({ month, onRefresh }: ExpensesPageProps) {
       }
       
       // Copying manual expenses from earlier months is done by DataService.carryForward (see App.tsx)
+
+      // Show what is stored (the page state was loaded before this sync ran)
+      if (changed && !cancelled) await refresh();
     };
     
-    syncToExpenses();
+    let cancelled = false;
+    syncToExpenses().catch((err) => console.error('Expenses sync failed:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [month, data]);
   
   const currentMonth = items.filter((exp) => exp.month === month);
