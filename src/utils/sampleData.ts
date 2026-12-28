@@ -423,6 +423,8 @@ export function generateAllSampleData(config?: AppConfig) {
     debtsMonthly,
     debtSubpayments,
     expenses: generateSampleExpenses(),
+    holders: [],
+    holdingEntries: [],
     config: config || {
       tabs: [
         { id: 'dashboard', label: 'Dashboard', icon: '📊', route: '/', order: 0 },
@@ -432,7 +434,8 @@ export function generateAllSampleData(config?: AppConfig) {
         { id: 'services', label: 'Services', icon: '🧾', route: '/services', order: 4 },
         { id: 'debts', label: 'Debts', icon: '📝', route: '/debts', order: 5 },
         { id: 'expenses', label: 'Expenses', icon: '💰', route: '/expenses', order: 6 },
-        { id: 'reports', label: 'Reports', icon: '📋', route: '/reports', order: 7 },
+        { id: 'holdings', label: 'Tenencias', icon: '🏦', route: '/holdings', order: 7 },
+        { id: 'reports', label: 'Reports', icon: '📋', route: '/reports', order: 8 },
       ],
       currency: 'ARS',
       locale: 'en',

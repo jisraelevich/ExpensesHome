@@ -23,6 +23,7 @@ const EN: Translations = {
     services: 'Services',
     debts: 'Debts',
     expenses: 'Expenses',
+    holdings: 'Holdings',
     reports: 'Reports',
   },
   buttons: {
@@ -73,6 +74,7 @@ const ES: Translations = {
     services: 'Servicios',
     debts: 'Deudas',
     expenses: 'Gastos',
+    holdings: 'Tenencias',
     reports: 'Reportes',
   },
   buttons: {

@@ -15,6 +15,7 @@ import InvestmentsPage from './pages/Investments';
 import DollarRatesPage from './pages/DollarRates';
 import ServicesPage from './pages/Services';
 import DebtsPage from './pages/Debts';
+import HoldingsPage from './pages/Holdings';
 import ExpensesPage from './pages/Expenses';
 import ReportsPage from './pages/Reports';
 import AdminPage from './pages/Admin';
@@ -191,6 +192,7 @@ function App() {
         {currentTab === 'services' && <ServicesPage month={selectedMonth} onRefresh={refreshData} />}
         {currentTab === 'debts' && <DebtsPage month={selectedMonth} onRefresh={refreshData} />}
         {currentTab === 'expenses' && <ExpensesPage month={selectedMonth} onRefresh={refreshData} />}
+        {currentTab === 'holdings' && <HoldingsPage month={selectedMonth} onRefresh={refreshData} />}
         {currentTab === 'reports' && <ReportsPage data={data} month={selectedMonth} />}
         {currentTab === 'admin' && <AdminPage />}
       </main>

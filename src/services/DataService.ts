@@ -8,6 +8,8 @@ import {
   DebtMonthly,
   DebtSubpayment,
   Expense,
+  Holder,
+  HoldingEntry,
   AppConfig,
 } from '../types';
 import { RemoteSync } from './RemoteSync';
@@ -31,6 +33,8 @@ interface StorageData {
   debtsMonthly: DebtMonthly[];
   debtSubpayments: DebtSubpayment[];
   expenses: Expense[];
+  holders: Holder[];
+  holdingEntries: HoldingEntry[];
   serviceBases: any[];
   config: AppConfig;
 }
@@ -44,7 +48,8 @@ const DEFAULT_CONFIG: AppConfig = {
     { id: 'services', label: 'Services', icon: '🧾', route: '/services', order: 4 },
     { id: 'debts', label: 'Debts', icon: '📝', route: '/debts', order: 5 },
     { id: 'expenses', label: 'Expenses', icon: '💰', route: '/expenses', order: 6 },
-    { id: 'reports', label: 'Reports', icon: '📋', route: '/reports', order: 7 },
+    { id: 'holdings', label: 'Tenencias', icon: '🏦', route: '/holdings', order: 7 },
+    { id: 'reports', label: 'Reports', icon: '📋', route: '/reports', order: 8 },
   ],
   currency: 'ARS',
   locale: 'en',
@@ -76,9 +81,20 @@ class DataService {
           debtsMonthly: data.debtsMonthly ?? defaults.debtsMonthly,
           debtSubpayments: data.debtSubpayments ?? defaults.debtSubpayments,
           expenses: data.expenses ?? defaults.expenses,
+          holders: data.holders ?? defaults.holders,
+          holdingEntries: data.holdingEntries ?? defaults.holdingEntries,
           serviceBases: data.serviceBases ?? defaults.serviceBases,
           config: data.config ?? defaults.config,
         };
+
+        // Data saved before the Holdings tab existed (or merged from an older copy) gets the tab added
+        if (!data.config.tabs?.some((tab: any) => tab.id === 'holdings')) {
+          const holdingsTab = DEFAULT_CONFIG.tabs.find((tab) => tab.id === 'holdings')!;
+          const tabs = [...(data.config.tabs ?? [])];
+          const reportsIndex = tabs.findIndex((tab: any) => tab.id === 'reports');
+          tabs.splice(reportsIndex === -1 ? tabs.length : reportsIndex, 0, holdingsTab);
+          data.config = { ...data.config, tabs };
+        }
         
         // Migration: Remove admin tab from config (only run once)
         const migrationKey = `${STORAGE_KEY_PREFIX}migration_v1_admin_tab_removed`;
@@ -474,6 +490,8 @@ class DataService {
       debtsMonthly: [],
       debtSubpayments: [],
       expenses: [],
+      holders: [],
+      holdingEntries: [],
       serviceBases: [],
       config: DEFAULT_CONFIG,
     };

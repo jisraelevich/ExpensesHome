@@ -162,6 +162,25 @@ export interface Expense {
   updatedAt: string;
 }
 
+// ========== HOLDINGS (Tenencias) ==========
+export interface Holder {
+  id: string;
+  name: string; // Person who holds the money
+  isActive: boolean; // Can be hidden/archived
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HoldingEntry {
+  id: string;
+  holderId: string; // Link to Holder
+  date: string; // 'YYYY-MM-DD'
+  amountUSD: number; // Positive adds to the holding, negative reduces it
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ========== MONTH/YEAR SUMMARY ==========
 export interface MonthlySummary {
   month: string; // 'YYYY-MM'
@@ -226,6 +245,10 @@ export interface StorageData {
   services: Service[];
   expenses: Expense[];
   
+  // Holdings: people and their dated movements (balance is cumulative up to the selected month)
+  holders: Holder[];
+  holdingEntries: HoldingEntry[];
+
   // Debt sub-payments and monthly tracking
   debtSubpayments: DebtSubpayment[];
   debtsMonthly: DebtMonthly[];
