@@ -397,10 +397,13 @@ export default function InvestmentsPage({ month, onRefresh }: InvestmentsPagePro
                     investment={investment}
                     month={month}
                     valuations={valuations}
+                    monthlyItems={monthlyItems}
                     dollarRate={latestRate}
-                    onAdd={addValuation}
-                    onUpdate={updateValuation}
-                    onDelete={deleteValuation}
+                    onAddValuation={addValuation}
+                    onUpdateValuation={updateValuation}
+                    onDeleteValuation={deleteValuation}
+                    onAddMonthly={addMonthly}
+                    onUpdateMonthly={updateMonthly}
                     onRefresh={onRefresh}
                   />
                 )}

@@ -1,18 +1,22 @@
-import { useState } from 'react';
-import { Investment, InvestmentValuation } from '../types';
+import { useEffect, useState } from 'react';
+import { Investment, InvestmentMonthly, InvestmentValuation } from '../types';
 import Modal from './Modal';
 import MoneyInput from './MoneyInput';
 import ConfirmModal from './ConfirmModal';
-import { formatCurrency, generateId } from '../utils/helpers';
+import DataService from '../services/DataService';
+import { formatCurrency, getNextMonth } from '../utils/helpers';
 
 interface Props {
   investment: Investment;
   month: string; // Selected month 'YYYY-MM'
   valuations: InvestmentValuation[]; // All valuations (any investment)
+  monthlyItems: InvestmentMonthly[]; // All monthly payments (any investment)
   dollarRate: number; // ARS per USD (today's rate), 0 when unknown
-  onAdd: (valuation: InvestmentValuation) => Promise<unknown>;
-  onUpdate: (id: string, updates: Partial<InvestmentValuation>) => Promise<unknown>;
-  onDelete: (id: string) => Promise<unknown>;
+  onAddValuation: (valuation: InvestmentValuation) => Promise<unknown>;
+  onUpdateValuation: (id: string, updates: Partial<InvestmentValuation>) => Promise<unknown>;
+  onDeleteValuation: (id: string) => Promise<unknown>;
+  onAddMonthly: (monthly: InvestmentMonthly) => Promise<unknown>;
+  onUpdateMonthly: (id: string, updates: Partial<InvestmentMonthly>) => Promise<unknown>;
   onRefresh: () => void;
 }
 
@@ -31,47 +35,147 @@ const inputStyle = {
   borderRadius: '4px',
 } as const;
 
+const cellInputStyle = { ...inputStyle, padding: '4px 6px', fontSize: '12px', textAlign: 'right' } as const;
+
 const labelStyle = { fontSize: '12px', display: 'block', marginBottom: '4px' } as const;
+
+const GRID_COLUMNS = '80px 1fr 1fr 1fr 36px';
+const MAX_GRID_MONTHS = 600;
+
+/** Money field inside the grid: edits freely and saves only when the field is left with a changed value. */
+function MoneyCell({ value, onCommit }: { value: number; onCommit: (value: number) => Promise<void> }) {
+  const [local, setLocal] = useState(value);
+  useEffect(() => setLocal(value), [value]);
+  return (
+    <MoneyInput
+      value={local}
+      onValueChange={setLocal}
+      onBlur={() => {
+        if (local !== value) void onCommit(local);
+      }}
+      style={cellInputStyle}
+    />
+  );
+}
 
 export default function InvestmentValuationBlock({
   investment,
   month,
   valuations,
+  monthlyItems,
   dollarRate,
-  onAdd,
-  onUpdate,
-  onDelete,
+  onAddValuation,
+  onUpdateValuation,
+  onDeleteValuation,
+  onAddMonthly,
+  onUpdateMonthly,
   onRefresh,
 }: Props) {
-  const [showHistory, setShowHistory] = useState(false);
+  const [showGrid, setShowGrid] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [toDelete, setToDelete] = useState<InvestmentValuation | null>(null);
   const [error, setError] = useState('');
 
-  // Newest first; only valuations of the selected month or earlier count
-  const history = valuations
-    .filter((v) => v.investmentId === investment.id && v.month <= month)
-    .sort((a, b) => b.month.localeCompare(a.month));
-  const latest = history[0];
+  const mine = valuations.filter((v) => v.investmentId === investment.id);
+  const myPayments = monthlyItems.filter((m) => m.investmentId === investment.id);
+
+  // Last value loaded in the selected month or earlier
+  const latest = mine
+    .filter((v) => v.month <= month)
+    .sort((a, b) => b.month.localeCompare(a.month))[0];
+
+  const totalPaid = myPayments
+    .filter((m) => m.month <= month)
+    .reduce((sum, m) => sum + (m.amountPerPayment || 0), 0);
 
   const usd = (ars: number) => (dollarRate > 0 ? formatCurrency(ars / dollarRate, 'USD') : null);
+
+  // One row per month from the start of the investment up to the selected month (newest first)
+  const gridMonths = (() => {
+    const months = new Set<string>();
+    for (const v of mine) months.add(v.month);
+    for (const p of myPayments) months.add(p.month);
+    let m = investment.startDate?.slice(0, 7) || investment.startMonth;
+    for (let i = 0; m && m <= month && i < MAX_GRID_MONTHS; i++) {
+      months.add(m);
+      m = getNextMonth(m);
+    }
+    return Array.from(months)
+      .filter((x) => x <= month)
+      .sort((a, b) => b.localeCompare(a));
+  })();
+
+  const commitValuation = async (m: string, field: 'grossARS' | 'netARS', value: number) => {
+    const id = `val-${investment.id}-${m}`;
+    try {
+      if (mine.some((v) => v.id === id)) {
+        await onUpdateValuation(id, { [field]: value });
+      } else if (value !== 0) {
+        const now = new Date().toISOString();
+        await onAddValuation({
+          id,
+          investmentId: investment.id,
+          month: m,
+          grossARS: field === 'grossARS' ? value : 0,
+          netARS: field === 'netARS' ? value : 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      onRefresh();
+    } catch (err) {
+      console.error('Error saving valuation:', err);
+    }
+  };
+
+  const commitPayment = async (m: string, value: number) => {
+    const existing = myPayments.find((p) => p.month === m);
+    try {
+      if (existing) {
+        await onUpdateMonthly(existing.id, { amountPerPayment: value });
+      } else if (value !== 0) {
+        const now = new Date().toISOString();
+        await onAddMonthly({
+          id: `${investment.id}-${m}`,
+          investmentId: investment.id,
+          month: m,
+          currentPaymentNumber: DataService.calculatePaymentNumberFromDate(investment.startDate, `${m}-01`),
+          amountPerPayment: value,
+          isPaid: false,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      onRefresh();
+    } catch (err) {
+      console.error('Error saving payment:', err);
+    }
+  };
+
+  // Edit from the card: the selected month's value, starting from the last loaded one when the month is empty
+  const openEdit = () => {
+    const current = mine.find((v) => v.month === month);
+    const source = current ?? latest;
+    setError('');
+    setDraft({
+      id: current?.id,
+      month,
+      grossARS: source?.grossARS ?? 0,
+      netARS: source?.netARS ?? 0,
+    });
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
-    if (!draft.month || draft.month > month) {
-      setError(`Month must be ${month} or earlier`);
-      return;
-    }
     try {
       const id = draft.id ?? `val-${investment.id}-${draft.month}`;
-      const existing = valuations.find((v) => v.id === id);
-      if (existing) {
-        await onUpdate(id, { grossARS: draft.grossARS, netARS: draft.netARS });
+      if (mine.some((v) => v.id === id)) {
+        await onUpdateValuation(id, { grossARS: draft.grossARS, netARS: draft.netARS });
       } else {
         const now = new Date().toISOString();
-        await onAdd({
-          id: id || generateId(),
+        await onAddValuation({
+          id,
           investmentId: investment.id,
           month: draft.month,
           grossARS: draft.grossARS,
@@ -91,7 +195,7 @@ export default function InvestmentValuationBlock({
   const handleDelete = async () => {
     if (!toDelete) return;
     try {
-      await onDelete(toDelete.id);
+      await onDeleteValuation(toDelete.id);
       onRefresh();
     } catch (err) {
       console.error('Error deleting valuation:', err);
@@ -111,11 +215,11 @@ export default function InvestmentValuationBlock({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => setShowHistory(true)}
+        onClick={() => setShowGrid(true)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') setShowHistory(true);
+          if (e.key === 'Enter' || e.key === ' ') setShowGrid(true);
         }}
-        title="Click to see the valuation history"
+        title="Click to see the month by month grid"
         style={{
           cursor: 'pointer',
           borderTop: '1px solid #eee',
@@ -141,104 +245,127 @@ export default function InvestmentValuationBlock({
             </div>
           </>
         ) : (
-          <div style={{ color: '#999', textAlign: 'center' }}>No valuation yet — click to add</div>
+          <div style={{ color: '#999', textAlign: 'center' }}>No valuation yet</div>
         )}
+        <div style={{ marginTop: '6px', fontSize: '11px', color: '#444' }}>
+          <strong>Total paid:</strong> {formatCurrency(totalPaid, investment.currency)}
+          <span style={{ color: '#999' }}> (payments up to {month})</span>
+        </div>
+        <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
+          <button
+            className="button button-secondary"
+            style={{ flex: 1, fontSize: '11px', padding: '6px 8px' }}
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit();
+            }}
+          >
+            ✏️ Edit value & net
+          </button>
+          <button
+            className="button button-secondary"
+            style={{ flex: 1, fontSize: '11px', padding: '6px 8px' }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowGrid(true);
+            }}
+          >
+            📅 Month by month
+          </button>
+        </div>
       </div>
 
       <Modal
-        isOpen={showHistory}
-        title={`${investment.name} — valuation up to ${month}`}
-        onClose={() => setShowHistory(false)}
-        size="medium"
+        isOpen={showGrid}
+        title={`${investment.name} — month by month up to ${month}`}
+        onClose={() => setShowGrid(false)}
+        size="large"
       >
-        <div style={{ display: 'grid', gap: '12px' }}>
-          <div>
-            <button
-              className="button button-primary"
-              onClick={() => {
-                setError('');
-                setDraft({
-                  month,
-                  grossARS: latest?.grossARS ?? 0,
-                  netARS: latest?.netARS ?? 0,
-                });
+        <div style={{ display: 'grid', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '13px' }}>
+            <span>
+              <strong>Total paid:</strong> {formatCurrency(totalPaid, investment.currency)}
+            </span>
+            {latest && (
+              <span>
+                <strong>Value:</strong> {formatCurrency(latest.grossARS, 'ARS')} · <strong>Net:</strong>{' '}
+                {formatCurrency(latest.netARS, 'ARS')}
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: '11px', color: '#666' }}>
+            Edit the amounts right in the row (saved when you leave the field). Payment is in {investment.currency};
+            value and net are in ARS.
+          </div>
+
+          <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: GRID_COLUMNS,
+                gap: '6px',
+                padding: '4px 8px',
+                fontSize: '11px',
+                fontWeight: 600,
+                color: '#666',
+                position: 'sticky',
+                top: 0,
+                background: '#fff',
               }}
             >
-              + Add
-            </button>
-          </div>
-          {history.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#999' }}>No valuations up to {month}</p>
-          ) : (
-            <div style={{ display: 'grid', gap: '4px' }}>
-              {history.map((v) => (
+              <span>Month</span>
+              <span>Payment ({investment.currency})</span>
+              <span>Current value (ARS)</span>
+              <span>Net (ARS)</span>
+              <span />
+            </div>
+            {gridMonths.map((m) => {
+              const payment = myPayments.find((p) => p.month === m);
+              const valuation = mine.find((v) => v.month === m);
+              return (
                 <div
-                  key={v.id}
+                  key={m}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '80px 1fr 1fr auto',
-                    gap: '8px',
+                    gridTemplateColumns: GRID_COLUMNS,
+                    gap: '6px',
                     alignItems: 'center',
-                    padding: '6px 8px',
+                    padding: '4px 8px',
                     borderRadius: '4px',
-                    fontSize: '13px',
-                    background: v.month === month ? '#f0f9ff' : '#fafafa',
+                    background: m === month ? '#f0f9ff' : 'transparent',
                   }}
                 >
-                  <span style={{ color: '#666' }}>{v.month}</span>
-                  <span>
-                    <small style={{ color: '#999' }}>Value </small>
-                    {formatCurrency(v.grossARS, 'ARS')}
-                  </span>
-                  <span>
-                    <small style={{ color: '#999' }}>Net </small>
-                    {formatCurrency(v.netARS, 'ARS')}
-                  </span>
-                  <span style={{ display: 'flex', gap: '4px' }}>
+                  <span style={{ color: '#666', fontSize: '13px' }}>{m}</span>
+                  <MoneyCell value={payment?.amountPerPayment ?? 0} onCommit={(v) => commitPayment(m, v)} />
+                  <MoneyCell value={valuation?.grossARS ?? 0} onCommit={(v) => commitValuation(m, 'grossARS', v)} />
+                  <MoneyCell value={valuation?.netARS ?? 0} onCommit={(v) => commitValuation(m, 'netARS', v)} />
+                  {valuation ? (
                     <button
-                      className="button button-secondary"
-                      title="Edit"
-                      onClick={() => {
-                        setError('');
-                        setDraft({ id: v.id, month: v.month, grossARS: v.grossARS, netARS: v.netARS });
-                      }}
+                      className="button button-danger"
+                      title="Delete this month's value and net"
+                      style={{ padding: '2px 6px' }}
+                      onClick={() => setToDelete(valuation)}
                     >
-                      ✏️
-                    </button>
-                    <button className="button button-danger" title="Delete" onClick={() => setToDelete(v)}>
                       🗑️
                     </button>
-                  </span>
+                  ) : (
+                    <span />
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </div>
       </Modal>
 
       <Modal
         isOpen={!!draft}
-        title={draft?.id ? 'Edit valuation' : 'Add valuation'}
+        title={`Edit value & net — ${draft?.month ?? ''}`}
         onClose={() => setDraft(null)}
         size="small"
       >
         {draft && (
           <form onSubmit={handleSave} style={{ display: 'grid', gap: '12px' }}>
-            <div>
-              <label style={labelStyle}>Month *</label>
-              <input
-                type="month"
-                value={draft.month}
-                max={month}
-                disabled={!!draft.id}
-                onChange={(e) => setDraft({ ...draft, month: e.target.value })}
-                required
-                style={inputStyle}
-              />
-              {!draft.id && valuations.some((v) => v.id === `val-${investment.id}-${draft.month}`) && (
-                <small style={{ color: '#b45309' }}>This month already has a value: saving will replace it.</small>
-              )}
-            </div>
             <div>
               <label style={labelStyle}>Current value (ARS)</label>
               <MoneyInput
@@ -270,8 +397,8 @@ export default function InvestmentValuationBlock({
 
       <ConfirmModal
         isOpen={!!toDelete}
-        title="Delete valuation"
-        message={toDelete && <>Delete the valuation of {toDelete.month}?</>}
+        title="Delete value & net"
+        message={toDelete && <>Delete the value and net of {toDelete.month}? The payment of that month is not touched.</>}
         confirmLabel="Delete"
         danger
         onConfirm={handleDelete}
