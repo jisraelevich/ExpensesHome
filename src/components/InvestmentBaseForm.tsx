@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Investment } from '../types';
-import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput, addMonthsToDate } from '../utils/helpers';
+import { generateId, getCurrentDate, formatMoneyInput, parseMoneyInput, addMonthsToDate, normalizeUrl } from '../utils/helpers';
 import DataService from '../services/DataService';
 import './forms.css';
 
@@ -12,6 +12,7 @@ interface InvestmentBaseFormProps {
 
 export default function InvestmentBaseForm({ onSave, onCancel, initialData }: InvestmentBaseFormProps) {
   const [loading, setLoading] = useState(false);
+  const [urlError, setUrlError] = useState('');
   const [formData, setFormData] = useState<Partial<Investment>>(
     initialData || {
       name: '',
@@ -70,6 +71,12 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const webUrl = normalizeUrl(formData.webUrl || '');
+    if (webUrl === null) {
+      setUrlError('Enter a valid web address (e.g., https://www.company.com)');
+      return;
+    }
+    setUrlError('');
     setLoading(true);
 
     try {
@@ -85,6 +92,8 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
         startMonth: formData.startMonth || getCurrentDate().slice(0, 7),
         endDate: formData.endDate,
         isActive: formData.isActive !== undefined ? formData.isActive : true,
+        showValuation: formData.showValuation ?? false,
+        webUrl: webUrl || undefined,
         notes: formData.notes,
         createdAt: initialData?.createdAt || now,
         updatedAt: now,
@@ -250,6 +259,39 @@ export default function InvestmentBaseForm({ onSave, onCancel, initialData }: In
               style={{ width: '16px', height: '16px', cursor: 'pointer' }}
             />
             <span>Active</span>
+          </label>
+        </div>
+
+        {/* Web page link */}
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>Web page link</label>
+          <input
+            type="text"
+            value={formData.webUrl || ''}
+            onChange={(e) => setFormData({ ...formData, webUrl: e.target.value })}
+            onFocus={(e) => e.target.select()}
+            placeholder="e.g., https://www.vidaseguros.com.ar"
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              fontSize: '13px',
+              border: '1px solid #ddd',
+              borderRadius: '4px'
+            }}
+          />
+          {urlError && <small style={{ color: '#dc2626' }}>{urlError}</small>}
+        </div>
+
+        {/* Valuation */}
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={{ fontSize: '12px', display: 'flex', gap: '4px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={formData.showValuation ?? false}
+              onChange={(e) => setFormData({ ...formData, showValuation: e.target.checked })}
+              style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+            />
+            <span>Show valuation (current value & net, entered manually in ARS)</span>
           </label>
         </div>
       </div>

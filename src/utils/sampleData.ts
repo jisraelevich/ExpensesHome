@@ -416,6 +416,7 @@ export function generateAllSampleData(config?: AppConfig) {
     creditCardsMonthly,
     investments,
     investmentsMonthly,
+    investmentValuations: [],
     dollarRates: generateSampleDollarRates(),
     serviceBases,
     services: generateSampleServices(serviceBases),

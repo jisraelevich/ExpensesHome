@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useTable } from '../hooks';
-import { Investment, InvestmentMonthly } from '../types';
+import { Investment, InvestmentMonthly, InvestmentValuation, DollarRate } from '../types';
 import Modal from '../components/Modal';
 import InvestmentBaseForm from '../components/InvestmentBaseForm';
+import InvestmentValuationBlock from '../components/InvestmentValuationBlock';
 import { getCurrentDate } from '../utils/helpers';
 import DataService from '../services/DataService';
 
@@ -14,12 +15,18 @@ interface InvestmentsPageProps {
 export default function InvestmentsPage({ month, onRefresh }: InvestmentsPageProps) {
   const { items: investments, addItem: addInvestment, updateItem: updateInvestment } = useTable<Investment>('investments');
   const { items: monthlyItems, updateItem: updateMonthly, addItem: addMonthly } = useTable<InvestmentMonthly>('investmentsMonthly');
+  const { items: valuations, addItem: addValuation, updateItem: updateValuation, deleteItem: deleteValuation } =
+    useTable<InvestmentValuation>('investmentValuations');
+  const { items: dollarRates } = useTable<DollarRate>('dollarRates');
   const [showForm, setShowForm] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState<Investment | undefined>();
   const [selectedMonthly, setSelectedMonthly] = useState<InvestmentMonthly | undefined>();
   const [showMonthlyModal, setShowMonthlyModal] = useState(false);
 
   const activeInvestments = investments.filter((inv) => inv.isActive);
+
+  // Today's rate = the most recent one loaded
+  const latestRate = [...dollarRates].sort((a, b) => b.date.localeCompare(a.date))[0]?.realValue ?? 0;
 
   // Auto-create monthly entries for investments that don't have them
   useEffect(() => {
@@ -250,6 +257,17 @@ export default function InvestmentsPage({ month, onRefresh }: InvestmentsPagePro
                       {investment.broker}
                     </div>
                   )}
+                  {investment.webUrl && /^https?:\/\//i.test(investment.webUrl) && (
+                    <a
+                      href={investment.webUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={investment.webUrl}
+                      style={{ fontSize: '11px', display: 'inline-block', marginTop: '2px' }}
+                    >
+                      🔗 Open web page
+                    </a>
+                  )}
                 </div>
 
 
@@ -372,6 +390,19 @@ export default function InvestmentsPage({ month, onRefresh }: InvestmentsPagePro
                   <div style={{ fontSize: '11px', color: '#999', textAlign: 'center', padding: '8px' }}>
                     No payment data for this month
                   </div>
+                )}
+
+                {investment.showValuation && (
+                  <InvestmentValuationBlock
+                    investment={investment}
+                    month={month}
+                    valuations={valuations}
+                    dollarRate={latestRate}
+                    onAdd={addValuation}
+                    onUpdate={updateValuation}
+                    onDelete={deleteValuation}
+                    onRefresh={onRefresh}
+                  />
                 )}
 
               </div>

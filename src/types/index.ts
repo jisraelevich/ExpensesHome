@@ -36,7 +36,20 @@ export interface Investment {
   startDate: string; // 'YYYY-MM-DD' exact start date
   endDate?: string; // 'YYYY-MM-DD' optional end date
   isActive: boolean; // Can be hidden/archived
+  showValuation?: boolean; // Show the manual current value / net (history in InvestmentValuation)
+  webUrl?: string; // Link to the company's web page (e.g. to check the current value)
   notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ========== INVESTMENT - MANUAL VALUATION (always ARS) ==========
+export interface InvestmentValuation {
+  id: string; // val-{investmentId}-{month}: one per investment and month
+  investmentId: string;
+  month: string; // 'YYYY-MM'
+  grossARS: number; // Current value (gross)
+  netARS: number; // Net after taxes and charges
   createdAt: string;
   updatedAt: string;
 }
@@ -241,6 +254,7 @@ export interface StorageData {
   // Monthly variations (dynamic per month)
   creditCardsMonthly: CreditCardMonthly[];
   investmentsMonthly: InvestmentMonthly[];
+  investmentValuations: InvestmentValuation[];
   dollarRates: DollarRate[];
   services: Service[];
   expenses: Expense[];

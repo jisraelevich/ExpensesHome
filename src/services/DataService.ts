@@ -2,6 +2,7 @@ import {
   CreditCard,
   Investment,
   InvestmentMonthly,
+  InvestmentValuation,
   DollarRate,
   Service,
   Debt,
@@ -27,6 +28,7 @@ interface StorageData {
   creditCardsMonthly: any[];
   investments: Investment[];
   investmentsMonthly: InvestmentMonthly[];
+  investmentValuations: InvestmentValuation[];
   dollarRates: DollarRate[];
   services: Service[];
   debts: Debt[];
@@ -75,6 +77,7 @@ class DataService {
           creditCardsMonthly: data.creditCardsMonthly ?? defaults.creditCardsMonthly,
           investments: data.investments ?? defaults.investments,
           investmentsMonthly: data.investmentsMonthly ?? defaults.investmentsMonthly,
+          investmentValuations: data.investmentValuations ?? defaults.investmentValuations,
           dollarRates: data.dollarRates ?? defaults.dollarRates,
           services: data.services ?? defaults.services,
           debts: data.debts ?? defaults.debts,
@@ -484,6 +487,7 @@ class DataService {
       creditCardsMonthly: [],
       investments: [],
       investmentsMonthly: [],
+      investmentValuations: [],
       dollarRates: [],
       services: [],
       debts: [],
